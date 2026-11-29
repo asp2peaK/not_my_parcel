@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.16", "Кооп по-настоящему и вложения",
+		"- Кооп начинается с «пункт закрыт»: хост переставляет декор и стеллажи, а напарники видят это вживую.\n- Гости видят пункт хоста целиком: его декор, стеллажи и краски.\n- Личный кошелёк в коопе: 10% заработка смены идёт каждому на внешность в зеркале, касса остаётся общей.\n- Напарник жмёт кнопку — видно, как он тянет руку.\n- Таблички с буквами теперь улучшение: вложись, и за сортировку по буквам пойдёт бонус. Старым сохранениям — бесплатно.\n- Стеллаж можно повернуть поперёк: R, пока несёшь.\n- Новый баланс: улучшения дороже в 1,5 раза, внешность — в 2 раза.\n- Свои картинки у кактуса, автомата с жвачкой, аквариума, копилки, снежного шара и свечи-черепа.",
+		"Real co-op and investments",
+		"- Co-op starts with the point closed: the host moves decor and shelves, and partners see it live.\n- Guests see the host's point as it is: decor, shelves and paints.\n- Personal wallet in co-op: 10% of the shift's earnings goes to each player for looks at the mirror, the till stays shared.\n- When a partner presses a button, you see them reach out.\n- Letter signs are now an upgrade: invest and sorting by letter pays a bonus. Free for old saves.\n- Turn a shelf sideways: R while carrying it.\n- New balance: upgrades cost 1.5x, looks cost 2x.\n- Real art for the cactus, gumball machine, fishbowl, piggy bank, snow globe and skull candle."],
 	["0.15.3", "Новый декор и удобство",
 		"- 10 новых предметов декора: торшер, кресло, бочка с яблоками, книжный шкаф и другие. Всё можно переставлять.\n- Esc закрывает любое окно: ноутбук, зеркало, доску, настройки.\n- Оглушение: края экрана темнеют, звук глохнет.\n- В зеркале видно большую голову, ходьбу и поворот.\n- Цены в магазине больше не обрезаются, окна не уезжают за край экрана.\n- Мышь больше не залипает после секрета.",
 		"New decor and comfort",

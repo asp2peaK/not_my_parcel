@@ -23,6 +23,8 @@ var active := false
 var is_host := false
 var seed_value := 0
 var peers := []  # id подключённых (кроме себя)
+var coop_phase := "open"  # с чего начинается сцена в коопе: closed — перед сменой хост может переставить декор
+var coop_pile := false  # смена началась с «закрыто»: утренняя поставка кучей (у всех одинаково, и у зашедших позже)
 
 # --- Steam
 var mode := ""  # "enet" | "steam"
@@ -177,17 +179,31 @@ func start_shift() -> void:
 		return
 	randomize()
 	seed_value = randi()
-	rpc("_start", seed_value, Game.day, Game.upgrades, Game.event)
-	_start(seed_value, Game.day, Game.upgrades, Game.event)
+	var lay := layout("closed" if Game.mode == "career" else "open")
+	rpc("_start", seed_value, Game.day, Game.upgrades, Game.event, lay)
+	_start(seed_value, Game.day, Game.upgrades, Game.event, lay)
 
 
-remote func _start(s: int, day: int, ups: Dictionary, ev: String) -> void:
+# пункт хоста целиком: декор, где что стоит, повороты стеллажей, краски — гости видят то же самое
+func layout(phase: String) -> Dictionary:
+	return {"phase": phase, "pile": Game.mode == "career", "decor": Game.decor, "decor_pos": Game.decor_pos, "shelf_pos": Game.shelf_pos,
+		"letter_colors": Game.letter_colors, "record": Game.record}
+
+
+remote func _start(s: int, day: int, ups: Dictionary, ev: String, lay := {}) -> void:
 	seed_value = s
+	coop_phase = str(lay.get("phase", "open"))
+	coop_pile = bool(lay.get("pile", false))
 	if not is_host:
 		Game.day = day
 		Game.upgrades = ups.duplicate()
 		Game.event = ev
 		Game.tutorial_done = true
+		# раскладка хоста (в памяти; свой сейв гостя не трогаем — он перечитается из файла в меню)
+		for k in ["decor", "decor_pos", "shelf_pos", "letter_colors"]:
+			if typeof(lay.get(k)) == TYPE_DICTIONARY:
+				Game.set(k, lay[k].duplicate(true))
+		Game.record = str(lay.get("record", Game.record))
 	get_tree().paused = false
 	get_tree().change_scene("res://main.tscn")
 

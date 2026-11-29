@@ -35,6 +35,7 @@ var twitch := ""  # канал Twitch для голосования чата
 var reopen_settings := false
 # внешний вид игрока (зеркало) и купленные вещи — общие для всех режимов
 var look := {"nick": "", "race": "human", "skin": 0, "apron": 0, "hat": "", "face": ""}
+var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
 var owned := ["human", "postal", "beanie", "glasses"]  # после смены языка снова открыть настройки
 
 
@@ -207,6 +208,7 @@ func save_cfg() -> void:
 	c.set_value("input", "keys", keys)
 	c.set_value("player", "look", look)
 	c.set_value("player", "owned", owned)
+	c.set_value("player", "wallet", wallet)
 	c.save(PATH)
 
 
@@ -232,6 +234,7 @@ func load_cfg() -> void:
 	if typeof(lk) == TYPE_DICTIONARY:
 		for key in lk:
 			look[key] = lk[key]
+	wallet = int(max(0, int(c.get_value("player", "wallet", 0))))
 	var ow = c.get_value("player", "owned", [])
 	if typeof(ow) == TYPE_ARRAY:
 		for it in ow:

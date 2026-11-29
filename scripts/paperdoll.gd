@@ -5,7 +5,7 @@ extends Spatial
 const PIXEL := 0.02
 const RACES := ["human", "goblin", "orc"]
 const RACE_NAMES := {"human": "Человек", "goblin": "Гоблин", "orc": "Орк"}
-const RACE_PRICE := {"human": 0, "goblin": 150, "orc": 150}
+const RACE_PRICE := {"human": 0, "goblin": 300, "orc": 300}
 const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75, 0.3), Color(0.95, 0.75, 0.2),
 	Color(0.65, 0.35, 0.9), Color(1.0, 0.5, 0.75), Color(0.95, 0.55, 0.15), Color(0.25, 0.25, 0.3)]
 const HATS := ["", "postal", "beanie", "chef", "bandana", "propeller", "flowers", "headphones", "wizard", "cowboy",
@@ -16,9 +16,9 @@ const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", 
 	"wizard": "Колпак волшебника", "cowboy": "Ковбойская шляпа", "viking": "Шлем викинга", "crown": "Корона",
 	"mouse_ears": "Мышиные ушки", "glasses": "Очки", "bowtie": "Бабочка", "eyepatch": "Повязка пирата",
 	"scarf": "Шарф", "mustache": "Накладные усы", "sunglasses": "Тёмные очки"}
-const PRICE := {"postal": 0, "beanie": 0, "chef": 40, "bandana": 40, "propeller": 50, "flowers": 40,
-	"headphones": 60, "wizard": 80, "cowboy": 80, "viking": 100, "crown": 150, "mouse_ears": -1,
-	"glasses": 0, "bowtie": 25, "eyepatch": 30, "scarf": 40, "mustache": 40, "sunglasses": 50}
+const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller": 100, "flowers": 80,
+	"headphones": 120, "wizard": 160, "cowboy": 160, "viking": 200, "crown": 300, "mouse_ears": -1,
+	"glasses": 0, "bowtie": 50, "eyepatch": 60, "scarf": 80, "mustache": 80, "sunglasses": 100}
 # посадка вещей: для каждой расы и вида — строки (в пикселях от верха головы кадра) низа шапки, глаз, рта, шеи,
 # масштаб шапок hs и лицевых вещей fs, сдвиги по x для вида сбоку (подобрано по сетке «все расы × все вещи»)
 const FIT := {"human": {"front": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 21, "neck": 26, "fs": 1.0}, "side": {"hat": 12, "hs": 1.0, "eye": 16, "mouth": 21, "neck": 26, "fs": 1.0, "dx_eye": 3, "dx_mouth": 6, "dx_neck": 2, "fx_eye": 11, "fx_mouth": 11, "fx_neck": 7}, "back": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 21, "neck": 25, "fs": 1.0}}, "goblin": {"front": {"hat": 10, "hs": 1.0, "eye": 14, "mouth": 22, "neck": 26, "fs": 1.0}, "side": {"hat": 11, "hs": 1.0, "eye": 15, "mouth": 23, "neck": 27, "fs": 1.0, "dx_eye": 4, "dx_mouth": 4, "dx_neck": 1, "fx_eye": 12, "fx_mouth": 13, "fx_neck": 8}, "back": {"hat": 13, "hs": 1.0, "eye": 17, "mouth": 25, "neck": 29, "fs": 1.0}}, "orc": {"front": {"hat": 12, "hs": 1.0, "eye": 18, "mouth": 23, "neck": 28, "fs": 1.0}, "side": {"hat": 11, "hs": 1.0, "eye": 19, "mouth": 23, "neck": 27, "fs": 1.0, "hx": 6, "dx_eye": 9, "dx_mouth": 13, "dx_neck": 5, "fx_eye": 16, "fx_mouth": 17, "fx_neck": 12}, "back": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 23, "neck": 28, "fs": 1.0}}}
@@ -81,6 +81,7 @@ var view_cam: Camera  # для зеркала: вид считаем от это
 var front_cos := 0.5  # с какого угла (косинус) спереди/сзади переходим на вид сбоку
 var walking := false
 var carrying := false
+var press_t := 0.0  # нажимает кнопку: рука вперёд (кадры *_press, пока их нет — поза с ношей)
 var down := ""  # оглушён: "back" — лежит на спине, "front" — лицом в пол
 var big_head := false  # проклятие «большая голова»
 var headspr: Sprite3D
@@ -129,6 +130,7 @@ func set_look(l: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	press_t = max(0.0, press_t - delta)
 	_refresh(false)
 	_nudge()
 
@@ -180,6 +182,8 @@ func _refresh(force: bool) -> void:
 		pose = "down_" + down
 	elif carrying:
 		pose = "carry"
+	elif press_t > 0.0:
+		pose = "press" if ResourceLoader.exists("res://assets/players/%s_0_%s_press.png" % [look.get("race", "human"), view]) else "carry"
 	elif walking:
 		pose = "walk" if int(_t * 5.0) % 2 == 0 else "walk2"
 	if not force and view == _view and pose == _pose and flip == _flip:

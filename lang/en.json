@@ -764,5 +764,20 @@
  "Снежный шар": "Snow globe",
  "Внутри маленький пункт выдачи": "A tiny pickup point inside",
  "Свеча в черепе": "Skull candle",
- "Для атмосферы": "For the vibe"
+ "Для атмосферы": "For the vibe",
+ "Таблички с буквами": "Letter signs",
+ "Буквы на стеллажах: +2 за каждую посылку на своей полке": "Letters on the shelves: +2 for every parcel on its own shelf",
+ "сначала купи таблички с буквами": "buy the letter signs first",
+ "ПОСТАВКА через портал!\nРазложи коробки по стеллажам, чтобы потом найти.": "PORTAL DELIVERY!\nPut the boxes on the shelves so you can find them later.",
+ "ПОРТАЛ: новые посылки приезжают по ленте. Разложи их по полкам. Купи «Таблички с буквами» — и за каждую посылку на своей полке будет +2.": "PORTAL: new parcels arrive on the belt. Put them on the shelves. Buy «Letter signs» and every parcel on its own shelf gives +2.",
+ "Наведи на пол склада и кликни. Нужен проход с обеих сторон. R — повернуть, ПКМ — отмена.": "Aim at the storeroom floor and click. Leave a walkway on both sides. R: rotate, RMB: cancel.",
+ "Личный кошелёк: %d": "Personal wallet: %d",
+ "«%s»: %d монет (в личном кошельке %d)": "«%s»: %d coins (you have %d in your wallet)",
+ "Личный кошелёк: +%d (всего %d) — на внешность в зеркале": "Personal wallet: +%d (total %d), spend it on looks at the mirror",
+ "КООП: пункт закрыт — смена %d.\nПереставь декор и стеллажи (напарники видят), разложите поставку.\nПереверни табличку на окне — и открываемся!": "CO-OP: the point is closed, shift %d.\nMove decor and shelves (your partners see it), sort the delivery together.\nFlip the sign on the window and we're open!",
+ "КООП: пункт закрыт — смена %d.\nПомоги разложить поставку. Открывает хост (табличка на окне).": "CO-OP: the point is closed, shift %d.\nHelp sort the delivery. The host opens up (the sign on the window).",
+ "Открывает хост.": "The host opens up.",
+ "В коопе магазин — после смены, у хоста.": "In co-op the shop opens after the shift, for the host.",
+ "В коопе выйти можно через паузу (ESC).": "In co-op, leave through the pause menu (ESC).",
+ "Переставляет хост.": "Only the host moves things."
 }

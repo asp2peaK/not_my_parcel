@@ -76,6 +76,8 @@ var carry_kind := ""  # что несём: floor / surface / shelf
 var carry_from := Vector3.ZERO
 var carry_ok := false
 var carry_shelf := -1
+var carry_from_rot := 0  # поворот стеллажа до того, как взяли (для отмены)
+var carry_net_t := 0.0  # кооп: как часто слать напарникам, где сейчас переносимое
 var carry_parcels := []
 var carry_marker: MeshInstance
 var money := 0
@@ -246,7 +248,7 @@ func _ready() -> void:
 	_play_music()
 	Sfx.set_ambient(true)
 	if Game.mode == "career" and Game.tasks_day != Game.day:
-		Game.tasks = Career.pick_tasks(Game.day, Game.lvl("freezer") > 0)
+		Game.tasks = Career.pick_tasks(Game.day, Game.lvl("freezer") > 0, Game.letters_on())
 		Game.tasks_day = Game.day
 	if Game.mode == "chaos":
 		Game.tasks = []
@@ -256,8 +258,10 @@ func _ready() -> void:
 	if net_client():
 		for p in parcels:
 			p.mode = RigidBody.MODE_KINEMATIC
-	if Net.active or Game.mode == "chaos":
+	if Game.mode == "chaos":
 		Game.phase = "open"
+	elif Net.active:
+		Game.phase = Net.coop_phase  # кооп: сначала «закрыто», хост переставляет декор, все видят
 	_build_closed_props()
 	_build_mirror()
 	if Game.phase == "closed":
@@ -280,6 +284,8 @@ func _ready() -> void:
 		_screenshot_mode()
 	if "--rejointest" in OS.get_cmdline_args():
 		_rejoin_test()
+	if "--cooptest" in OS.get_cmdline_args():
+		_coop_test()
 	if "--hctest" in OS.get_cmdline_args():
 		_hc_test()
 	if "--cattest" in OS.get_cmdline_args():
@@ -381,6 +387,9 @@ func _esc() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if carrying and carry_kind == "shelf" and event.is_action_pressed("restart"):
+		_rotate_carried()  # R — повернуть стеллаж поперёк / обратно
+		return
 	if event.is_action_pressed("ui_cancel") and not shift_over:
 		_set_paused(not get_tree().paused)
 		return
@@ -674,7 +683,7 @@ func _build_shelves() -> void:
 				for ci in cols[k]:
 					slots.append(Vector3(x0 + 0.55 + ci * 1.1, y + 0.35, z))
 			slots.shuffle()
-			var col: Color = letter_color(sec_lets[0]) if not sec_lets.empty() else Color(0.5, 0.5, 0.5)
+			var col: Color = letter_color(sec_lets[0]) if not sec_lets.empty() and Game.letters_on() else Color(0.5, 0.5, 0.5)
 			var rail := unshaded(col)
 			if not sec_lets.empty():
 				rail_mats[sec_lets[0]] = rail
@@ -687,7 +696,7 @@ func _build_shelves() -> void:
 				solid(Vector3(0.05, 1.7, d), Vector3(x0, 0.95, z), wood)
 			shelves.append({"pos": Vector3(cx, 0, z), "half": sw / 2.0, "slots": slots, "letters": sec_lets, "unit": si})
 			col0 += cols[k]
-		var unit := {"c": c, "nodes": []}
+		var unit := {"c": c, "nodes": [], "r": 0, "want_r": shelf_rot(si)}
 		for ci in range(nodes0, get_child_count()):
 			var nd: Node = get_child(ci)
 			unit["nodes"].append(nd)
@@ -695,7 +704,7 @@ func _build_shelves() -> void:
 				nd.set_meta("shelf", si)
 		shelf_units.append(unit)
 		# ручки на торцах: стеллаж можно перекатить, пока пункт закрыт (в коопе — нет, склад общий)
-		if not Net.active and Game.mode == "career":
+		if not net_client() and Game.mode == "career":
 			for side in [-1, 1]:
 				var hnd := Spatial.new()
 				hnd.translation = Vector3(x + side * (w / 2 + 0.02), 1.2, z)
@@ -703,8 +712,11 @@ func _build_shelves() -> void:
 				var hb := _clickable(hnd, Vector3(0.1, 1.2, d / 2 + 0.05), tr("[ЛКМ/E] Передвинуть стеллаж (пока пункт закрыт)"), "_pick_shelf")
 				hb.set_meta("shelf", si)
 				unit["nodes"].append(hnd)
-	# таблички с буквами над каждой секцией (с двух сторон), цвет как у кромки
+	# таблички с буквами над каждой секцией (с двух сторон), цвет как у кромки.
+	# Это улучшение «Таблички с буквами»: без него стеллажи безымянные
 	for sh in shelves:
+		if not Game.letters_on():
+			break
 		var lets: Array = sh["letters"]
 		if lets.empty():
 			continue
@@ -715,7 +727,7 @@ func _build_shelves() -> void:
 			var zz: float = sh["pos"].z + 0.38 * side
 			deco(Vector3(wpl, 0.5, 0.04), Vector3(sh["pos"].x, 2.62, zz - 0.03 * side), wood)
 			var stripe := deco(Vector3(wpl + 0.06, 0.06, 0.05), Vector3(sh["pos"].x, 2.34, zz - 0.03 * side), rail_mats.get(lets[0], unshaded(col)))
-			if side == 1 and Game.lvl("paints") > 0 and not Net.active:
+			if side == 1 and Game.lvl("paints") > 0 and not net_client():
 				# табличка — кнопка перекраски секции
 				var pb := _clickable(stripe, Vector3(wpl / 2.0, 0.3, 0.06), tr("[ЛКМ/E] Перекрасить секцию (пока пункт закрыт)"), "_paint_section")
 				pb.translation = Vector3(0, 0.28, 0)
@@ -732,6 +744,10 @@ func _build_shelves() -> void:
 				add_child(s)
 		for ci in range(sign0, get_child_count()):
 			shelf_units[sh["unit"]]["nodes"].append(get_child(ci))
+	# стеллажи, которые игрок повернул поперёк (R при переноске)
+	for si in shelf_units.size():
+		if shelf_units[si]["want_r"] == 1:
+			_turn_shelf(si)
 
 
 # палитра перекраски секций (улучшение «Краски для стеллажей»)
@@ -742,7 +758,7 @@ const PAINT_COLORS := [Color(0.85, 0.2, 0.15), Color(0.95, 0.55, 0.1), Color(0.9
 
 func letter_color(li: int) -> Color:
 	var ci = Game.letter_colors.get(str(li))
-	if ci != null and Game.lvl("paints") > 0 and not Net.active:
+	if ci != null and Game.lvl("paints") > 0:
 		return PAINT_COLORS[int(ci) % PAINT_COLORS.size()]
 	return LETTER_COLORS[li]
 
@@ -760,11 +776,19 @@ func _paint_section(b) -> void:
 		if PAINT_COLORS[k].is_equal_approx(cur):
 			ci = k
 	ci = (ci + 1) % PAINT_COLORS.size()
+	net_paint(li, ci)
+	if Net.active:
+		rpc("net_paint", li, ci)
+	Game.save_game()
+
+
+remote func net_paint(li: int, ci: int) -> void:
+	if Net.active and not (get_tree().get_rpc_sender_id() in [0, 1]):
+		return  # красит только хост
 	Game.letter_colors[str(li)] = ci
 	if rail_mats.has(li):
 		rail_mats[li].albedo_color = PAINT_COLORS[ci]
 	Sfx.play("splash", 0.15, -8.0)
-	Game.save_game()
 
 
 # какие буквы сегодня в ходу (индексы в LETTERS)
@@ -788,8 +812,10 @@ func shelf_for(code: String) -> int:
 
 func _shelf_at(pos: Vector3) -> int:
 	for si in shelves.size():
-		var c: Vector3 = shelves[si]["pos"]
-		if abs(pos.x - c.x) < shelves[si]["half"] + 0.05 and abs(pos.z - c.z) < 0.45 and pos.y > 0.1 and pos.y < 2.3:
+		var o: Vector3 = pos - shelves[si]["pos"]
+		if shelves[si].get("rot", 0) == 1:
+			o = Vector3(o.z, o.y, o.x)
+		if abs(o.x) < shelves[si]["half"] + 0.05 and abs(o.z) < 0.45 and pos.y > 0.1 and pos.y < 2.3:
 			return si
 	return -1
 
@@ -1129,7 +1155,7 @@ func _spawn_parcels() -> void:
 			fz += 1
 			add_child(p)
 			parcels.append(p)
-		elif n < pre and Game.phase == "closed" and Game.mode == "career" and not Net.active:
+		elif n < pre and Game.mode == "career" and (Net.coop_pile if Net.active else Game.phase == "closed"):
 			# утренняя поставка: свалена кучей у портала, надо разложить до открытия
 			p.translation = Vector3(rand_range(-4.2, -2.4), 0.3 + (n % 3) * 0.45, rand_range(-3.2, -1.6))
 			p.home = p.translation
@@ -1185,7 +1211,10 @@ func _portal_wave(n: int) -> void:
 		return
 	if not "hint_portal" in Game.seen_kinds:
 		Game.seen_kinds.append("hint_portal")
-		_flash(tr("ПОСТАВКА через портал!\nРазложи коробки по стеллажам: буква номера = табличка. +2 за каждую"), 6.0)
+		if Game.letters_on():
+			_flash(tr("ПОСТАВКА через портал!\nРазложи коробки по стеллажам: буква номера = табличка. +2 за каждую"), 6.0)
+		else:
+			_flash(tr("ПОСТАВКА через портал!\nРазложи коробки по стеллажам, чтобы потом найти."), 6.0)
 	else:
 		_flash(tr("Новая поставка!"), 2.0)
 		_tip_later("lever", 3.0)
@@ -2021,7 +2050,11 @@ func _end_shift() -> void:
 	hud_panel.visible = true
 	if Net.active:
 		Ach.unlock("ACH_COOP")
-		rpc("net_end_shift", txt + ("\n" + shame if shame != "" else ""))
+		# личный кошелёк каждому: 10% заработка смены на внешность (касса остаётся общей)
+		var w := int(max(0, money) * 0.1)
+		_add_wallet(w)
+		hud_panel_text.text = txt + _wallet_line(w)
+		rpc("net_end_shift", txt + ("\n" + shame if shame != "" else ""), w)
 
 
 # ---------------------------------------------------------------- rules / events
@@ -2113,7 +2146,7 @@ func _update_warehouse() -> void:
 		if p.linear_velocity.length() > 0.3:
 			continue
 		var si := _shelf_at(p.global_transform.origin)
-		if si >= 0 and si == shelf_for(p.code):
+		if si >= 0 and si == shelf_for(p.code) and Game.letters_on():
 			p.sorted = true
 			money += 2
 			stat("sort")
@@ -2528,7 +2561,7 @@ func _buy_decor(id: String) -> void:
 
 
 func _buy(id: String) -> void:
-	if id in ["window", "shelf", "expand", "freezer", "golem", "helper", "paints"] and Game.price(id) >= 0 and Game.bank >= Game.price(id):
+	if id in ["window", "shelf", "expand", "freezer", "golem", "helper", "paints", "letters"] and Game.price(id) >= 0 and Game.bank >= Game.price(id):
 		structural_bought = true
 	if Game.buy(id):
 		Sfx.play("coin", 0.05, 0.0)
@@ -2955,7 +2988,12 @@ func _enter_closed() -> void:
 	hud_event.text = tr("ПУНКТ ЗАКРЫТ")
 	if story:
 		story.call_deferred("on_closed")
-	if tut_step >= 10:
+	if Net.active:
+		if Net.is_host:
+			_flash(tr("КООП: пункт закрыт — смена %d.\nПереставь декор и стеллажи (напарники видят), разложите поставку.\nПереверни табличку на окне — и открываемся!") % Game.day, 8.0)
+		else:
+			_flash(tr("КООП: пункт закрыт — смена %d.\nПомоги разложить поставку. Открывает хост (табличка на окне).") % Game.day, 8.0)
+	elif tut_step >= 10:
 		_flash(tr("ПУНКТ ЗАКРЫТ — смена %d, %s") % [Game.day, tr(Game.district()["name"])], 4.0)
 	else:
 		_flash(tr("ПУНКТ ЗАКРЫТ — смена %d, %s\nРазложи утреннюю поставку, загляни в ноутбук, переставь декор.\nПереверни табличку на окне — и открываемся!") % [Game.day, tr(Game.district()["name"])], 8.0)
@@ -2966,9 +3004,22 @@ func _flip_sign(_b) -> void:
 	if is_open or shift_over:
 		_flash(tr("Пункт уже открыт!"), 1.2)
 		return
+	if net_client():
+		_flash(tr("Открывает хост."), 1.5)
+		return
 	if carrying:
 		_flash(tr("Сначала поставь то, что несёшь (ПКМ — вернуть на место)."), 1.8)
 		return
+	if Net.active:
+		rpc("net_open")
+	net_open()
+
+
+remote func net_open() -> void:
+	if is_open or shift_over:
+		return
+	if carrying:
+		_drop_carry(true)
 	sign_spr.texture = tex("props/sign_open", false)
 	for ch in sign_spr.get_children():
 		if ch is StaticBody:
@@ -2986,6 +3037,9 @@ func _flip_sign(_b) -> void:
 func _open_laptop(_b) -> void:
 	if is_open:
 		_flash(tr("Магазин работает, когда пункт закрыт."), 1.5)
+		return
+	if Net.active:
+		_flash(tr("В коопе магазин — после смены, у хоста."), 1.8)
 		return
 	shop_tab = "up"
 	shop_panel.visible = true
@@ -3008,6 +3062,9 @@ func _close_laptop() -> void:
 func _sleep(_b) -> void:
 	if is_open:
 		_flash(tr("Спать на работе нельзя! Только когда пункт закрыт."), 1.5)
+		return
+	if Net.active:
+		_flash(tr("В коопе выйти можно через паузу (ESC)."), 1.8)
 		return
 	Game.save_game()
 	_to_menu()
@@ -3072,6 +3129,9 @@ func _pick_decor(b) -> void:
 	if is_open:
 		_flash(tr("Переставлять декор можно, когда пункт закрыт."), 1.5)
 		return
+	if net_client():
+		_flash(tr("Переставляет хост."), 1.5)
+		return
 	if carrying or player.held:
 		return
 	var root: Spatial = b.get_parent()
@@ -3081,6 +3141,7 @@ func _pick_decor(b) -> void:
 	carry_from = root.global_transform.origin
 	ui_block = true
 	_set_root_layers(root, true)
+	carry_net_t = 0.0
 	_flash(tr("Наведи, куда поставить, и кликни. ПКМ — отмена.") if carry_kind == "floor" else tr("Это ставится на стол или стойку. ПКМ — отмена."), 2.5)
 
 
@@ -3095,6 +3156,7 @@ func _pick_shelf(b) -> void:
 	carrying = u
 	carry_kind = "shelf"
 	carry_from = u["c"]
+	carry_from_rot = u["r"]
 	ui_block = true
 	for nd in u["nodes"]:
 		if nd is StaticBody:
@@ -3105,16 +3167,18 @@ func _pick_shelf(b) -> void:
 	for q in parcels:
 		if is_instance_valid(q) and not q.held and not q.delivered:
 			var o: Vector3 = q.global_transform.origin - u["c"]
+			if u["r"] == 1:
+				o = Vector3(o.z, o.y, o.x)
 			if abs(o.x) < 2.3 and abs(o.z) < 0.45 and o.y > 0.05 and o.y < 2.4:
 				q.mode = RigidBody.MODE_KINEMATIC
 				carry_parcels.append(q)
-	_flash(tr("Наведи на пол склада и кликни. Нужен проход с обеих сторон. ПКМ — отмена."), 3.0)
+	_flash(tr("Наведи на пол склада и кликни. Нужен проход с обеих сторон. R — повернуть, ПКМ — отмена."), 3.5)
 
 
 func shelf_center(si: int) -> Vector3:
 	var c: Vector3 = SHELF_POS[si]
 	var sp = Game.shelf_pos.get(str(si))
-	if not Net.active and Game.mode == "career" and sp is Array and sp.size() == 2:
+	if Game.mode == "career" and sp is Array and sp.size() >= 2:
 		c = Vector3(float(sp[0]), 0, float(sp[1]))
 	if not _shelf_clear(c):
 		# новый стеллаж встал бы на передвинутый: ищем свободное место на складе
@@ -3130,9 +3194,48 @@ func shelf_center(si: int) -> Vector3:
 
 func _shelf_clear(c: Vector3) -> bool:
 	for u in shelf_units:
-		if abs(u["c"].x - c.x) < 4.5 and abs(u["c"].z - c.z) < 1.9:
+		var rr: int = u.get("want_r", u["r"])
+		var hx := 2.2 if rr == 0 else 0.35
+		var hz := 0.35 if rr == 0 else 2.2
+		if abs(u["c"].x - c.x) < hx + 2.3 and abs(u["c"].z - c.z) < hz + 1.55:
 			return false
 	return true
+
+
+# повёрнут ли стеллаж поперёк (сохраняется третьим числом в shelf_pos)
+func shelf_rot(si: int) -> int:
+	var sp = Game.shelf_pos.get(str(si))
+	if Game.mode == "career" and sp is Array and sp.size() >= 3:
+		return int(sp[2]) % 2
+	return 0
+
+
+# повернуть стеллаж на 90° вокруг его центра (вместе с полками, табличками и коробками в переноске)
+func _turn_shelf(si: int) -> void:
+	var u: Dictionary = shelf_units[si]
+	var c: Vector3 = u["c"]
+	var b := Basis(Vector3.UP, PI / 2 if u["r"] == 0 else -PI / 2)
+	var t := Transform(b, c - b.xform(c))
+	for nd in u["nodes"]:
+		if is_instance_valid(nd):
+			nd.transform = t * nd.transform
+	u["r"] = 1 - u["r"]
+	u["want_r"] = u["r"]
+	for sh in shelves:
+		if sh.get("unit", -1) == si:
+			sh["pos"] = t.xform(sh["pos"])
+			sh["rot"] = u["r"]
+			var sl: Array = sh["slots"]
+			for k in sl.size():
+				sl[k] = t.xform(sl[k])
+	for q in carry_parcels:
+		if is_instance_valid(q):
+			q.global_transform = t * q.global_transform
+
+
+func _rotate_carried() -> void:
+	_turn_shelf(carry_shelf)
+	Sfx.play("thud", 0.1, -10.0)
 
 
 func _move_shelf(si: int, to: Vector3) -> void:
@@ -3157,12 +3260,15 @@ func _move_shelf(si: int, to: Vector3) -> void:
 
 # можно ли поставить стеллаж: только склад (за стойкой), не в стену и не впритык — с проходом
 func _shelf_ok(si: int, c: Vector3) -> bool:
-	if c.z > -2.9 or abs(c.x) > 4.4:
+	var rr: int = shelf_units[si]["r"]
+	var hx := 2.2 if rr == 0 else 0.35
+	var hz := 0.35 if rr == 0 else 2.2
+	if c.z + hz > -2.55 or abs(c.x) + hx > (6.6 if rr == 0 else 5.95):
 		return false
 	var space := get_world().direct_space_state
 	var q := PhysicsShapeQueryParameters.new()
 	var bx := BoxShape.new()
-	bx.extents = Vector3(2.25, 1.0, 0.35 + 0.6)
+	bx.extents = Vector3(2.25, 1.0, 0.35 + 0.6) if rr == 0 else Vector3(0.35 + 0.6, 1.0, 2.25)
 	q.set_shape(bx)
 	q.transform = Transform(Basis(), c + Vector3(0, 1.2, 0))
 	q.collision_mask = 1
@@ -3173,11 +3279,11 @@ func _shelf_ok(si: int, c: Vector3) -> bool:
 				print("shelf blocked by ", col.name, " at ", col.global_transform.origin)
 			return false
 	var pp: Vector3 = player.global_transform.origin - c
-	if abs(pp.x) < 2.6 and abs(pp.z) < 0.75:
+	if abs(pp.x) < hx + 0.4 and abs(pp.z) < hz + 0.4:
 		return false  # не накатывать стеллаж на себя
 	if mirror:
 		var mp: Vector3 = mirror.global_transform.origin
-		if abs(c.x - mp.x) < 2.2 + 0.6 and abs(c.z - mp.z) < 0.35 + 0.9:
+		if abs(c.x - mp.x) < hx + 0.6 and abs(c.z - mp.z) < hz + 0.9:
 			return false
 	return true
 
@@ -3251,7 +3357,8 @@ func _update_carry() -> void:
 		carry_ok = hit["normal"].y > 0.7 and p.y < 0.1 and _shelf_ok(carry_shelf, c)
 		if carry_ok:
 			_move_shelf(carry_shelf, c)
-		carry_marker.scale = Vector3(10.0, 1, 1.6) if carry_ok else Vector3(1, 1, 1)
+		var ms := Vector3(10.0, 1, 1.6) if shelf_units[carry_shelf]["r"] == 0 else Vector3(1.6, 1, 10.0)
+		carry_marker.scale = ms if carry_ok else Vector3(1, 1, 1)
 		carry_marker.global_transform.origin = (c if carry_ok else p) + Vector3(0, 0.02, 0)
 	else:
 		carry_ok = _decor_ok(hit)
@@ -3261,13 +3368,54 @@ func _update_carry() -> void:
 		carry_marker.global_transform.origin = p + Vector3(0, 0.015, 0)
 	carry_marker.visible = true
 	carry_marker.material_override.albedo_color = Color(0.3, 1.0, 0.4, 0.45) if carry_ok else Color(1.0, 0.25, 0.2, 0.55)
+	if Net.active and Net.is_host:
+		carry_net_t -= get_process_delta_time()
+		if carry_net_t <= 0.0:
+			carry_net_t = 0.07
+			_send_carry(false)
+
+
+# кооп: напарники видят, как хост несёт декор или стеллаж
+func _send_carry(final: bool) -> void:
+	if not (Net.active and Net.is_host) or carrying == null:
+		return
+	var kind := "shelf" if carry_kind == "shelf" else "decor"
+	var id = carry_shelf if kind == "shelf" else str(carrying.get_meta("key"))
+	var pos: Vector3 = shelf_units[carry_shelf]["c"] if kind == "shelf" else carrying.global_transform.origin
+	var rr: int = shelf_units[carry_shelf]["r"] if kind == "shelf" else 0
+	if final:
+		rpc("net_carry", kind, id, pos, rr)
+	else:
+		rpc_unreliable("net_carry", kind, id, pos, rr)
+
+
+remote func net_carry(kind: String, id, pos: Vector3, rr: int) -> void:
+	if get_tree().get_rpc_sender_id() != 1:
+		return
+	if kind == "shelf":
+		var si := int(id)
+		if si < 0 or si >= shelf_units.size():
+			return
+		if shelf_units[si]["r"] != rr:
+			_turn_shelf(si)
+		_move_shelf(si, pos)
+		Game.shelf_pos[str(si)] = [pos.x, pos.z, rr]
+	else:
+		for m in movables:
+			if is_instance_valid(m) and str(m.get_meta("key")) == str(id):
+				m.global_transform.origin = pos
+				Game.decor_pos[str(id)] = [pos.x, pos.y, pos.z]
 
 
 func _drop_carry(cancel: bool) -> void:
+	if carrying == null:
+		return
 	if carry_kind == "shelf":
+		var u: Dictionary = shelf_units[carry_shelf]
 		if cancel:
 			_move_shelf(carry_shelf, carry_from)
-		var u: Dictionary = shelf_units[carry_shelf]
+			if u["r"] != carry_from_rot:
+				_turn_shelf(carry_shelf)
 		for nd in u["nodes"]:
 			if nd is StaticBody and nd.has_meta("layer_was"):
 				nd.collision_layer = nd.get_meta("layer_was")
@@ -3278,10 +3426,11 @@ func _drop_carry(cancel: bool) -> void:
 				q.sleeping = false
 		carry_parcels = []
 		var c: Vector3 = u["c"]
-		if c.distance_to(SHELF_POS[carry_shelf]) < 0.01:
+		if c.distance_to(SHELF_POS[carry_shelf]) < 0.01 and u["r"] == 0:
 			Game.shelf_pos.erase(str(carry_shelf))
 		else:
-			Game.shelf_pos[str(carry_shelf)] = [c.x, c.z]
+			Game.shelf_pos[str(carry_shelf)] = [c.x, c.z, u["r"]]
+		_send_carry(true)
 		carry_shelf = -1
 	else:
 		if cancel:
@@ -3289,6 +3438,7 @@ func _drop_carry(cancel: bool) -> void:
 		var p: Vector3 = carrying.global_transform.origin
 		Game.decor_pos[carrying.get_meta("key")] = [p.x, p.y, p.z]
 		_set_root_layers(carrying, false)
+		_send_carry(true)
 	carrying = null
 	carry_kind = ""
 	ui_block = false
@@ -3396,7 +3546,7 @@ func _update_tips(delta: float) -> void:
 		if bt in ["mimic", "timer", "chest", "frozen", "living", "cursed", "explosive", "fragile"]:
 			_tip(bt)
 		if player.held.from_portal and not player.held.sorted:
-			_tip("portal")
+			_tip("portal" if Game.letters_on() else "portal_nolet")
 
 
 func _who(c) -> String:
@@ -3700,7 +3850,7 @@ func _new_decor(id: String) -> void:
 	# по умолчанию (пока не переставили): вдоль стен зала, не на пути клиентов
 	var floor_def := {"lamp": Vector3(-6.2, 0, 2.4), "armchair": Vector3(-5.2, 0, 4.0), "bookcase": Vector3(-3.6, 0, 4.35),
 		"barrel": Vector3(6.2, 0, 1.6), "cactus": Vector3(-4.4, 0, 2.9), "gumball": Vector3(6.2, 0, 2.9)}
-	var def: Vector3 = Vector3(-5.6 + idx * 0.45, 0.98, 0.0) if surface else floor_def.get(id, Vector3(-3.6 + idx * 0.9, 0, -2.6))
+	var def: Vector3 = (Vector3(5.95 - idx * 0.4, 0.98, 0.05) if idx < 3 else Vector3(-4.0, 0.98, 0.05)) if surface else floor_def.get(id, Vector3(-3.6 + idx * 0.9, 0, -2.6))
 	var r := _movable(id, def)
 	if id in ["bookcase", "armchair"]:
 		r.rotation.y = PI  # лицом к стойке
@@ -4276,6 +4426,8 @@ func _net_tick(delta: float) -> void:
 			if av == null:
 				continue
 			var h := 0.0
+			if av.doll:
+				av.doll.carrying = not remote_hold[id].empty()
 			for b in remote_hold[id]:
 				if is_instance_valid(b) and not b.delivered:
 					b.global_transform.origin = av.hold_point() + Vector3.UP * h
@@ -4297,6 +4449,19 @@ func _avatar(id: int):
 	avatars[id] = av
 	remote_hold[id] = []
 	return av
+
+
+func press_anim() -> void:
+	if Net.active:
+		rpc("net_press")
+
+
+remote func net_press() -> void:
+	var av = avatars.get(get_tree().get_rpc_sender_id())
+	if av:
+		if "--cooptest" in OS.get_cmdline_args():
+			print("CLIENT press from ", get_tree().get_rpc_sender_id())
+		av.press()
 
 
 remote func net_player(pos: Vector3, rot_y: float, pitch: float) -> void:
@@ -4373,11 +4538,22 @@ remote func net_customer_leave(id: int, happy: bool, text: String) -> void:
 	_refresh_hud()
 
 
-remote func net_end_shift(txt: String) -> void:
+func _add_wallet(w: int) -> void:
+	if w > 0:
+		Settings.wallet += w
+		Settings.save_cfg()
+
+
+func _wallet_line(w: int) -> String:
+	return "\n" + tr("Личный кошелёк: +%d (всего %d) — на внешность в зеркале") % [w, Settings.wallet] if w > 0 else ""
+
+
+remote func net_end_shift(txt: String, w := 0) -> void:
 	shift_over = true
 	Ach.unlock("ACH_COOP")
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	hud_panel_text.text = txt + tr("\n\nЖдём, пока хост начнёт новую смену...")
+	_add_wallet(w)
+	hud_panel_text.text = txt + _wallet_line(w) + tr("\n\nЖдём, пока хост начнёт новую смену...")
 	hud_panel.visible = true
 	end_buttons.visible = false
 
@@ -4849,6 +5025,28 @@ func _shelftest() -> void:
 	_aim_at(shelf_units[0]["c"] + Vector3(0, 1.2, 0), shelf_units[0]["c"] + Vector3(0, 0.05, 2.6))
 	yield(get_tree().create_timer(0.5), "timeout")
 	_save(dir + "/shelf_after.png")
+	# 5) поворот стеллажа R (места хватает только на большом складе)
+	if Game.lvl("expand") > 0:
+		var fk := StaticBody.new()
+		fk.set_meta("shelf", 0)
+		_pick_shelf(fk)
+		var ev := InputEventAction.new()
+		ev.action = "restart"
+		ev.pressed = true
+		_unhandled_input(ev)
+		_aim_at(Vector3(5.0, 0, -7.0), Vector3(2.0, 0.05, -5.0))
+		yield(get_tree().create_timer(0.3), "timeout")
+		print("rotated ok=", carry_ok, " r=", shelf_units[0]["r"], " c=", shelf_units[0]["c"])
+		ui_click(null)
+		yield(get_tree().create_timer(0.8), "timeout")
+		var on := 0
+		for q in parcels:
+			if _shelf_at(q.global_transform.origin) >= 0:
+				on += 1
+		print("rot dropped: pos=", Game.shelf_pos, " parcels on shelves=", on)
+		_look_at_point(Vector3(0.5, 0.05, -3.2), Vector3(5.0, 1.0, -7.0))
+		yield(get_tree().create_timer(0.5), "timeout")
+		_save(dir + "/shelf_rot.png")
 	get_tree().quit()
 
 
@@ -4856,10 +5054,14 @@ func _decortest() -> void:
 	# новый декор у портала: снимок + перенос кресла
 	var dir := OS.get_environment("SHOT_DIR")
 	yield(get_tree().create_timer(1.5), "timeout")
-	_look_at_point(Vector3(-0.5, 0.05, 0.4), Vector3(-1.5, 0.6, -2.6))
+	_flash("", 0.01)
+	_look_at_point(Vector3(-1.0, 0.05, 1.8), Vector3(-5.0, 0.7, 3.4))
 	yield(get_tree().create_timer(0.5), "timeout")
 	_save(dir + "/decor_new.png")
-	_look_at_point(Vector3(-5.0, 0.05, 1.6), Vector3(-5.0, 1.0, 0.0))
+	_look_at_point(Vector3(2.0, 0.05, 2.0), Vector3(6.2, 0.8, 2.3))
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/decor_right.png")
+	_look_at_point(Vector3(5.3, 0.05, -1.4), Vector3(5.3, 1.1, 0.0))
 	yield(get_tree().create_timer(0.5), "timeout")
 	_save(dir + "/decor_counter.png")
 	# Esc закрывает ноутбук (игра на паузе)
@@ -5100,7 +5302,7 @@ func _on_net_peer_back(id: int) -> void:
 	if shift_over or not Net.is_host:
 		return
 	# вернувшийся (или новый) игрок: запускаем у него ту же смену, потом досылаем состояние
-	Net.rpc_id(id, "_start", Net.seed_value, Game.day, Game.upgrades, Game.event)
+	Net.rpc_id(id, "_start", Net.seed_value, Game.day, Game.upgrades, Game.event, Net.layout("open" if is_open else "closed"))
 	_pause_note(tr("Напарник заходит..."))
 
 
@@ -5164,6 +5366,9 @@ func _rejoin_test() -> void:
 	# кооп: гость вылетает и заходит снова (см. tools/test/rejoin.sh)
 	var dir := OS.get_environment("SHOT_DIR")
 	var tag := "HOST" if Net.is_host else "CLIENT"
+	if Net.is_host and not is_open:
+		yield(get_tree().create_timer(1.0), "timeout")
+		_flip_sign(null)  # кооп начинается с «закрыто»: сразу открываем
 	for k in 8:
 		yield(get_tree().create_timer(5.0), "timeout")
 		var n := 0
@@ -5176,6 +5381,54 @@ func _rejoin_test() -> void:
 	if Net.is_host:
 		_save(dir + "/rj_host.png")
 	get_tree().quit()
+
+
+func _coop_test() -> void:
+	# кооп «закрыто»: хост двигает декор и стеллаж, красит, жмёт, открывает пункт; гость смотрит
+	var dir := OS.get_environment("SHOT_DIR")
+	var tag := "HOST" if Net.is_host else "CLIENT"
+	var key := ""
+	for m in movables:
+		key = str(m.get_meta("key"))
+		break
+	print("%s start phase=%s open=%s key=%s units=%d" % [tag, Game.phase, is_open, key, shelf_units.size()])
+	if Net.is_host:
+		yield(get_tree().create_timer(5.0), "timeout")
+		if key != "":
+			var fb := StaticBody.new()
+			movables[0].add_child(fb)
+			_pick_decor(fb)
+			_aim_at(Vector3(0.5, 0.0, -2.2), Vector3(0.5, 0.05, -1.0))
+			yield(get_tree().create_timer(0.6), "timeout")
+			ui_click(null)
+			print("HOST decor ", key, " at ", movables[0].global_transform.origin)
+		var fk := StaticBody.new()
+		fk.set_meta("shelf", 0)
+		_pick_shelf(fk)
+		_aim_at(Vector3(-4.0, 0, -4.5), Vector3(-4.0, 0.05, -2.0))
+		yield(get_tree().create_timer(0.6), "timeout")
+		print("HOST shelf ok=", carry_ok, " c=", shelf_units[0]["c"])
+		ui_click(null)
+		if carrying:
+			_drop_carry(true)
+		print("HOST shelf0 at ", shelf_units[0]["c"])
+		press_anim()
+		yield(get_tree().create_timer(2.0), "timeout")
+		_flip_sign(null)
+		yield(get_tree().create_timer(2.0), "timeout")
+		print("HOST open=", is_open)
+		yield(get_tree().create_timer(4.0), "timeout")
+		get_tree().quit()
+	else:
+		for k in 12:
+			yield(get_tree().create_timer(1.0), "timeout")
+			var dp = movables[0].global_transform.origin if not movables.empty() else null
+			print("CLIENT t=%d open=%s shelf0=%s decor=%s parcels=%d" % [k + 1, is_open, shelf_units[0]["c"], dp, parcels.size()])
+			if k == 6:
+				_look_at_point(Vector3(1.5, 0.05, -1.2), shelf_units[0]["c"] + Vector3(0, 1.0, 0))
+				yield(get_tree().create_timer(0.3), "timeout")
+				_save(dir + "/coop_client.png")
+		get_tree().quit()
 
 
 # ---------------------------------------------------------------- хардкор

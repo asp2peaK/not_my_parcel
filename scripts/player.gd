@@ -168,6 +168,8 @@ func looked_thing():
 func press_thing() -> void:
 	var c = looked_thing()
 	if c and c.has_meta("press"):
+		if get_parent().has_method("press_anim"):
+			get_parent().press_anim()  # кооп: напарники видят, как ты жмёшь
 		get_parent().call(c.get_meta("press"), c)
 
 

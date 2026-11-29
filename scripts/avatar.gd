@@ -81,6 +81,12 @@ func set_look(l: Dictionary) -> void:
 		bubble_text = nick
 
 
+# напарник нажал кнопку / рычаг / табличку: рука вперёд
+func press() -> void:
+	if doll:
+		doll.press_t = 0.45
+
+
 # оглушение и проклятия напарника (приходят по сети)
 func set_fx(down: String, p_curse: String) -> void:
 	curse = p_curse

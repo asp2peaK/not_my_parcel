@@ -764,5 +764,20 @@
  "Снежный шар": "Schneekugel",
  "Внутри маленький пункт выдачи": "Drinnen eine winzige Abholstelle",
  "Свеча в черепе": "Totenkopfkerze",
- "Для атмосферы": "Für die Stimmung"
+ "Для атмосферы": "Für die Stimmung",
+ "Таблички с буквами": "Buchstabenschilder",
+ "Буквы на стеллажах: +2 за каждую посылку на своей полке": "Buchstaben an den Regalen: +2 für jedes Paket im richtigen Regal",
+ "сначала купи таблички с буквами": "kauf zuerst die Buchstabenschilder",
+ "ПОСТАВКА через портал!\nРазложи коробки по стеллажам, чтобы потом найти.": "LIEFERUNG durchs Portal!\nRäum die Kisten in die Regale, damit du sie später findest.",
+ "ПОРТАЛ: новые посылки приезжают по ленте. Разложи их по полкам. Купи «Таблички с буквами» — и за каждую посылку на своей полке будет +2.": "PORTAL: Neue Pakete kommen über das Band. Räum sie in die Regale. Kauf die «Buchstabenschilder», dann gibt jedes Paket im richtigen Regal +2.",
+ "Наведи на пол склада и кликни. Нужен проход с обеих сторон. R — повернуть, ПКМ — отмена.": "Ziel auf den Lagerboden und klick. Lass auf beiden Seiten einen Gang frei. R: drehen, RMB: abbrechen.",
+ "Личный кошелёк: %d": "Eigener Geldbeutel: %d",
+ "«%s»: %d монет (в личном кошельке %d)": "«%s»: %d Münzen (im Geldbeutel: %d)",
+ "Личный кошелёк: +%d (всего %d) — на внешность в зеркале": "Eigener Geldbeutel: +%d (insgesamt %d), für dein Aussehen am Spiegel",
+ "КООП: пункт закрыт — смена %d.\nПереставь декор и стеллажи (напарники видят), разложите поставку.\nПереверни табличку на окне — и открываемся!": "KOOP: Die Annahmestelle ist zu, Schicht %d.\nStell Deko und Regale um (die Mitspieler sehen es), räumt die Lieferung ein.\nDreh das Schild am Fenster um, und wir haben offen!",
+ "КООП: пункт закрыт — смена %d.\nПомоги разложить поставку. Открывает хост (табличка на окне).": "KOOP: Die Annahmestelle ist zu, Schicht %d.\nHilf beim Einräumen der Lieferung. Der Host öffnet (Schild am Fenster).",
+ "Открывает хост.": "Der Host öffnet.",
+ "В коопе магазин — после смены, у хоста.": "Im Koop gibt es den Laden nach der Schicht, beim Host.",
+ "В коопе выйти можно через паузу (ESC).": "Im Koop verlässt du das Spiel über die Pause (ESC).",
+ "Переставляет хост.": "Nur der Host stellt um."
 }

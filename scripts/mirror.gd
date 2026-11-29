@@ -283,7 +283,7 @@ func _refresh() -> void:
 	Doll.preview_into(preview, edit, VIEWS[view_i], 2.0)
 	var lk := _cur_locked()
 	if lk == "":
-		info.text = tr("Монеты: %d") % Game.bank
+		info.text = (tr("Личный кошелёк: %d") if Net.active else tr("Монеты: %d")) % _coins()
 		buy_btn.visible = false
 	else:
 		var pr := _price(lk)
@@ -292,13 +292,13 @@ func _refresh() -> void:
 		if pr < 0:
 			info.text = tr("«%s» — секрет. Найди, кто их носит...") % nm
 			buy_btn.visible = false
-		elif Game.mode != "career" or Net.active and not Net.is_host:
+		elif Game.mode != "career" and not Net.active:
 			info.text = tr("«%s»: %d монет. Купить можно в карьере.") % [nm, pr]
 			buy_btn.visible = false
 		else:
-			info.text = tr("«%s»: %d монет (у тебя %d)") % [nm, pr, Game.bank]
+			info.text = (tr("«%s»: %d монет (в личном кошельке %d)") if Net.active else tr("«%s»: %d монет (у тебя %d)")) % [nm, pr, _coins()]
 			buy_btn.text = tr("Купить")
-			buy_btn.disabled = Game.bank < pr
+			buy_btn.disabled = _coins() < pr
 
 
 func _buy() -> void:
@@ -306,9 +306,12 @@ func _buy() -> void:
 	if lk == "":
 		return
 	var pr := _price(lk)
-	if pr < 0 or Game.bank < pr:
+	if pr < 0 or _coins() < pr:
 		return
-	Game.bank -= pr
+	if Net.active:
+		Settings.wallet -= pr  # в коопе касса общая: внешность — из личного кошелька
+	else:
+		Game.bank -= pr
 	Settings.owned.append(lk)
 	Ach.unlock("ACH_MIRROR")
 	var all_hats := true
@@ -322,6 +325,11 @@ func _buy() -> void:
 	Sfx.play("coin", 0.0, -4.0)
 	main._refresh_hud()
 	_refresh()
+
+
+# чем платим за внешность: в коопе личный кошелёк, в одиночной карьере касса
+func _coins() -> int:
+	return Settings.wallet if Net.active else Game.bank
 
 
 func close() -> void:

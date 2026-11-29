@@ -76,7 +76,7 @@ const DECOR := {
 const DECOR_ORDER := ["plant", "rug", "garland", "vinyl", "rec_lofi", "rec_polka", "cat_hat", "neon", "gold", "trophy",
 	"lamp", "armchair", "barrel", "bookcase", "cactus", "gumball", "fishbowl", "piggy", "snowglobe", "candle"]
 # декор-картинки (лист 71): пока картинки нет, в магазине его не показываем
-const DECOR_ART := {"cactus": ["decor_cactus", 0.7], "gumball": ["decor_gumball", 1.1], "fishbowl": ["decor_fishbowl", 0.36],
+const DECOR_ART := {"cactus": ["decor_cactus", 0.7], "gumball": ["decor_gumball", 1.1], "fishbowl": ["decor_fishbowl", 0.3],
 	"piggy": ["decor_piggy", 0.26], "snowglobe": ["decor_snowglobe", 0.3], "candle": ["decor_candle", 0.32]}
 
 
@@ -90,6 +90,7 @@ const RECORDS := [["", "Обычная музыка"], ["rec_jazz", "Джаз «
 # Подсказки по механикам: показываются один раз, когда механика встречается впервые
 const TIPS := {
 	"portal": "ПОРТАЛ: новые посылки приезжают по ленте. Разложи их по полкам — буква на коробке = буква на полке.",
+	"portal_nolet": "ПОРТАЛ: новые посылки приезжают по ленте. Разложи их по полкам. Купи «Таблички с буквами» — и за каждую посылку на своей полке будет +2.",
 	"sort": "Посылка на своей полке! Так её легче найти. Сортировка тоже бывает заданием дня.",
 	"lever": "РЫЧАГ у портала вызывает следующую поставку сразу, не дожидаясь.",
 	"receipt": "ЧЕК лежит на стойке у клиента. Наведи на него: там номер и печать. Липа? Жми красную «ВОН!».",
@@ -113,12 +114,14 @@ const TIPS := {
 }
 
 
-static func pick_tasks(day: int, has_freezer: bool) -> Array:
+static func pick_tasks(day: int, has_freezer: bool, has_letters := true) -> Array:
 	var pool := []
 	for id in TASKS:
 		if TASKS[id][4] > day:
 			continue
 		if id == "frozen" and not has_freezer:
+			continue
+		if id == "sort" and not has_letters:
 			continue
 		pool.append(id)
 	pool.shuffle()

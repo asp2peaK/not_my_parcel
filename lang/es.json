@@ -764,5 +764,20 @@
  "Снежный шар": "Bola de nieve",
  "Внутри маленький пункт выдачи": "Dentro hay un punto de recogida diminuto",
  "Свеча в черепе": "Vela de calavera",
- "Для атмосферы": "Para el ambiente"
+ "Для атмосферы": "Para el ambiente",
+ "Таблички с буквами": "Letreros con letras",
+ "Буквы на стеллажах: +2 за каждую посылку на своей полке": "Letras en las estanterías: +2 por cada paquete en su estante",
+ "сначала купи таблички с буквами": "primero compra los letreros con letras",
+ "ПОСТАВКА через портал!\nРазложи коробки по стеллажам, чтобы потом найти.": "¡ENTREGA por el portal!\nColoca las cajas en las estanterías para encontrarlas luego.",
+ "ПОРТАЛ: новые посылки приезжают по ленте. Разложи их по полкам. Купи «Таблички с буквами» — и за каждую посылку на своей полке будет +2.": "PORTAL: los paquetes nuevos llegan por la cinta. Colócalos en las estanterías. Compra los «Letreros con letras» y cada paquete en su estante dará +2.",
+ "Наведи на пол склада и кликни. Нужен проход с обеих сторон. R — повернуть, ПКМ — отмена.": "Apunta al suelo del almacén y haz clic. Deja un pasillo a ambos lados. R: girar, RMB: cancelar.",
+ "Личный кошелёк: %d": "Monedero personal: %d",
+ "«%s»: %d монет (в личном кошельке %d)": "«%s»: %d monedas (en tu monedero: %d)",
+ "Личный кошелёк: +%d (всего %d) — на внешность в зеркале": "Monedero personal: +%d (total %d), para tu aspecto en el espejo",
+ "КООП: пункт закрыт — смена %d.\nПереставь декор и стеллажи (напарники видят), разложите поставку.\nПереверни табличку на окне — и открываемся!": "COOP: el punto está cerrado, turno %d.\nMueve la decoración y las estanterías (tus compañeros lo ven), colocad la entrega.\n¡Gira el letrero de la ventana y abrimos!",
+ "КООП: пункт закрыт — смена %d.\nПомоги разложить поставку. Открывает хост (табличка на окне).": "COOP: el punto está cerrado, turno %d.\nAyuda a colocar la entrega. El anfitrión abre (letrero de la ventana).",
+ "Открывает хост.": "Abre el anfitrión.",
+ "В коопе магазин — после смены, у хоста.": "En coop la tienda abre tras el turno, para el anfitrión.",
+ "В коопе выйти можно через паузу (ESC).": "En coop se sale desde la pausa (ESC).",
+ "Переставляет хост.": "Solo el anfitrión mueve cosas."
 }

@@ -10,6 +10,10 @@ var _lt := 0.0
 func _ready() -> void:
 	for a in OS.get_cmdline_args():
 		if a == "--nethost":  # тест сети: хост сам начинает, когда кто-то подключится
+			if "--cooptest" in OS.get_cmdline_args():
+				Game.load_game()
+				for id in preload("res://scripts/career.gd").DECOR:
+					Game.decor[id] = true
 			Game.tutorial_done = true
 			Net.host()
 			Net.connect("peers_changed", Net, "start_shift", [], CONNECT_ONESHOT)
