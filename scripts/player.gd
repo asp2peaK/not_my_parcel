@@ -303,8 +303,9 @@ func place_spot(p):
 		excl.append(b)
 	excl.append(p)
 	# ставить можно только вблизи: подойди к стойке или полке, а не кидай «на дальность руки» через склад
-	var hit := space.intersect_ray(from, from + dir * PLACE_REACH, excl, 1 | 8)
-	var reach := PLACE_REACH
+	# вниз (на нижнюю полку) рука тянется дальше: глаза высоко, до доски ниже всего
+	var reach := PLACE_REACH + max(0.0, -dir.y) * 0.5
+	var hit := space.intersect_ray(from, from + dir * reach, excl, 1 | 8)
 	if not hit.empty():
 		reach = from.distance_to(hit.position)
 	if hit.empty() or hit.normal.y < 0.7:
@@ -314,7 +315,7 @@ func place_spot(p):
 		while t <= reach + 0.15:
 			var pt: Vector3 = from + dir * t
 			var h2 := space.intersect_ray(pt, pt + Vector3.DOWN * 0.7, excl, 1 | 8)
-			if not h2.empty() and h2.normal.y >= 0.7 and h2.position.y > 0.3:
+			if not h2.empty() and h2.normal.y >= 0.7 and h2.position.y > 0.08:
 				found = h2
 				found["position"] = Vector3(pt.x, h2.position.y, pt.z) + Vector3(dir.x, 0, dir.z).normalized() * (p.size.z / 2.0 + 0.04)
 				break

@@ -354,6 +354,10 @@ func _ready() -> void:
 			_look_shots(a.substr(7))
 	if "--mirrortest" in OS.get_cmdline_args():
 		_mirrortest()
+	if "--shotlow" in OS.get_cmdline_args():
+		_lowtest()
+	if "--shotfit" in OS.get_cmdline_args():
+		_fittest()
 	if "--shotfix" in OS.get_cmdline_args():
 		_shotfix()
 	if "--test13" in OS.get_cmdline_args():
@@ -1772,7 +1776,7 @@ func _physics_process(delta: float) -> void:
 			b.hall_time = 0.0
 
 	for b in counter_area.get_overlapping_bodies():
-		if not b.is_in_group("parcel") or b.held or b.delivered or b.has_meta("ret"):
+		if not b.is_in_group("parcel") or b.held or b.delivered or b.has_meta("ret") or b.has_meta("tossed"):
 			continue
 		if b.linear_velocity.length() > 0.6:
 			continue
@@ -1880,8 +1884,9 @@ func _on_parcel_cracked(p) -> void:
 
 
 func _toss_back(b) -> void:
-	# Клиент закидывает коробку обратно на стойку
+	# Клиент закидывает коробку обратно на стойку. Сама она никому не уходит: выдать её можно, только взяв в руки
 	b.mode = RigidBody.MODE_KINEMATIC
+	b.set_meta("tossed", true)
 	var x: float = clamp(b.global_transform.origin.x, -6.0, 6.0)
 	var near = _nearest_waiting(x)
 	if near:
@@ -5288,7 +5293,7 @@ func _shotfix() -> void:
 		yield(get_tree().create_timer(0.4), "timeout")
 		_save(dir + "/fix_editor.png")
 		var k := 0
-		for lk in [{"race": "human", "hat": "bandana", "face": "glasses"}, {"race": "goblin", "hat": "headphones", "face": "mustache"},
+		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "mustache"},
 				{"race": "orc", "hat": "wizard", "face": "eyepatch"}, {"race": "orc", "hat": "viking", "face": "bowtie"},
 				{"race": "human", "hat": "mouse_ears", "face": "mustache"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
 			for key in lk:
@@ -5615,12 +5620,83 @@ func _mirrortest() -> void:
 		player.cam.rotation.x = 0.0
 		yield(get_tree().create_timer(0.6), "timeout")
 		_save(dir + "/mirror_%s.png" % str(dist))
+	# с коробкой в руках: в отражении она должна быть в руках, а не висеть рядом
+	player.grab(parcels[0])
+	parcels[0].visible = false  # своя коробка закрывает зеркало на снимке; в отражении — копия
+	for dist in [1.2, 2.0]:
+		player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + dist)
+		player.rotation.y = 0.0
+		player.cam.rotation.x = 0.0
+		yield(get_tree().create_timer(0.6), "timeout")
+		_save(dir + "/mirror_hold_%s.png" % str(dist))
+	player.rotation.y = 0.9
+	yield(get_tree().create_timer(0.6), "timeout")
+	_save(dir + "/mirror_hold_side.png")
+	parcels[0].visible = true
+	player.release(false)
 	# что за спиной (то, что должно отражаться)
 	player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + 1.25)
 	player.rotation.y = PI
 	player.cam.rotation.x = -0.35
 	yield(get_tree().create_timer(0.6), "timeout")
 	_save(dir + "/mirror_behind.png")
+	get_tree().quit()
+
+
+# нижняя полка: с какого расстояния и наклона взгляда игрок может туда поставить коробку
+func _lowtest() -> void:
+	yield(get_tree().create_timer(1.5), "timeout")
+	var c: Vector3 = shelf_units[0]["c"]
+	var p = parcels[0]
+	for k in parcels.size():
+		parcels[k].global_transform.origin = Vector3(6, 0.5 + k * 0.5, 2.5)
+	yield(get_tree().create_timer(0.5), "timeout")
+	for dist in [0.3, 0.6, 0.9, 1.2, 1.5]:
+		var line: String = "dist %.1f:" % dist
+		for xo in [-1.4, 0.3]:
+			player.global_transform.origin = Vector3(c.x + xo, 0.05, c.z + 0.35 + dist)
+			player.rotation.y = 0.0
+			for pi in range(5, 15):
+				player.cam.rotation.x = -pi * 0.1
+				yield(get_tree(), "physics_frame")
+				var sp = player.place_spot(p)
+				var ins: bool = sp != null and abs(sp.z - c.z) < 0.4
+				line += " " + ("-" if sp == null else (("B" if sp.y < 0.6 else ("M" if sp.y < 1.4 else "T")) if ins else ("f" if sp.y < 0.6 else "?")))
+			line += " |"
+		print(line)
+	get_tree().quit()
+
+
+# все расы × ракурсы × вещи в редакторе зеркала + проверка редактора посадки
+func _fittest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	for r in ["human", "goblin", "orc"]:
+		Settings.owned.append(r)
+	mirror.open()
+	var k := 0
+	for lk in [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "eyepatch"], ["cowboy", "bowtie"]]:
+		for r in ["human", "goblin", "orc"]:
+			mirror.edit["race"] = r
+			mirror.edit["hat"] = lk[0]
+			mirror.edit["face"] = lk[1]
+			mirror.view_i = k % 3
+			mirror._refresh()
+			yield(get_tree().create_timer(0.15), "timeout")
+			_save(dir + "/fit_%02d.png" % k)
+			k += 1
+	mirror.edit["race"] = "orc"
+	mirror.edit["hat"] = "crown"
+	mirror.view_i = 0
+	mirror._toggle_fit()
+	var before: Array = load("res://scripts/paperdoll.gd").fit_of("orc", "front", "crown")
+	mirror._fit_nudge(0, -2, 1)
+	var after: Array = load("res://scripts/paperdoll.gd").fit_of("orc", "front", "crown")
+	yield(get_tree().create_timer(0.2), "timeout")
+	_save(dir + "/fit_editor.png")
+	print("fit before ", before, " after ", after, " user=", load("res://scripts/paperdoll.gd").user_fit_json().strip_edges())
+	mirror._fit_reset()
+	print("fit reset ", load("res://scripts/paperdoll.gd").fit_of("orc", "front", "crown"))
 	get_tree().quit()
 
 

@@ -171,5 +171,8 @@ func try_bite() -> bool:
 
 
 func on_grabbed() -> void:
+	# клиент закинул обратно — пока игрок сам не возьмёт, никому не отдаётся
+	if has_meta("tossed"):
+		remove_meta("tossed")
 	if box_type == "timer" and fuse < 0.0:
 		fuse = 35.0

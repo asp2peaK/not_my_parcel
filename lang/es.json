@@ -795,5 +795,12 @@
  "Каждые 20 с сканирует зал: воры и мимики мигают красным": "Escanea la sala cada 20 s: ladrones y mímicos parpadean en rojo",
  "клетка для живых посылок и мимиков": "una jaula para paquetes vivos y mímicos",
  "сейф для ценных посылок": "una caja fuerte para paquetes valiosos",
- "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NUEVO EN EL ALMACÉN: %s. ¡La flecha verde muestra dónde!"
+ "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NUEVO EN EL ALMACÉN: %s. ¡La flecha verde muestra dónde!",
+ "Подгонка": "Ajustar",
+ "Подвинуть шапку или очки, если сидят криво": "Mueve el gorro o las gafas si quedan torcidos",
+ "Сброс": "Restablecer",
+ "Копировать": "Copiar",
+ "Скопировать все правки посадки (файл fit_user.json в папке сохранений)": "Copiar todos los ajustes (archivo fit_user.json en la carpeta de guardado)",
+ "Скопировано: пришли это разработчику": "Copiado: envíalo al desarrollador",
+ "нет вещи": "sin objeto"
 }

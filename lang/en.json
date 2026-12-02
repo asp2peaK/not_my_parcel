@@ -795,5 +795,12 @@
  "Каждые 20 с сканирует зал: воры и мимики мигают красным": "Scans the hall every 20 s: thieves and mimics flash red",
  "клетка для живых посылок и мимиков": "a cage for living parcels and mimics",
  "сейф для ценных посылок": "a safe for valuable parcels",
- "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NEW IN THE STOREROOM: %s! The green arrow shows where."
+ "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NEW IN THE STOREROOM: %s! The green arrow shows where.",
+ "Подгонка": "Fit",
+ "Подвинуть шапку или очки, если сидят криво": "Move the hat or glasses if they sit crooked",
+ "Сброс": "Reset",
+ "Копировать": "Copy",
+ "Скопировать все правки посадки (файл fit_user.json в папке сохранений)": "Copy all fit tweaks (file fit_user.json in the save folder)",
+ "Скопировано: пришли это разработчику": "Copied: send it to the developer",
+ "нет вещи": "no item"
 }

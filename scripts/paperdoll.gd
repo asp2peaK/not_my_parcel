@@ -8,8 +8,8 @@ const RACE_NAMES := {"human": "Человек", "goblin": "Гоблин", "orc":
 const RACE_PRICE := {"human": 0, "goblin": 300, "orc": 300}
 const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75, 0.3), Color(0.95, 0.75, 0.2),
 	Color(0.65, 0.35, 0.9), Color(1.0, 0.5, 0.75), Color(0.95, 0.55, 0.15), Color(0.25, 0.25, 0.3)]
-const HATS := ["", "postal", "beanie", "chef", "bandana", "propeller", "flowers", "headphones", "wizard", "cowboy",
-	"viking", "crown", "mouse_ears"]
+# наушники и бандану убрали в v0.18: не садились на голову ни на одной расе
+const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears"]
 const FACES := ["", "glasses", "bowtie", "eyepatch", "mustache", "sunglasses"]
 const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", "beanie": "Шапка с помпоном", "chef": "Колпак повара",
 	"bandana": "Пиратская бандана", "propeller": "Кепка с пропеллером", "flowers": "Венок", "headphones": "Наушники",
@@ -19,15 +19,79 @@ const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", 
 const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller": 100, "flowers": 80,
 	"headphones": 120, "wizard": 160, "cowboy": 160, "viking": 200, "crown": 300, "mouse_ears": -1,
 	"glasses": 0, "bowtie": 50, "eyepatch": 60, "scarf": 80, "mustache": 80, "sunglasses": 100}
-# посадка вещей: для каждой расы и вида — строки (в пикселях от верха головы кадра) низа шапки, глаз, рта, шеи,
-# масштаб шапок hs и лицевых вещей fs, сдвиги по x для вида сбоку (подобрано по сетке «все расы × все вещи»)
-const FIT := {"human": {"front": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 21, "neck": 26, "fs": 1.0}, "side": {"hat": 12, "hs": 1.0, "eye": 16, "mouth": 21, "neck": 26, "fs": 1.0, "dx_eye": 3, "dx_mouth": 6, "dx_neck": 2, "fx_eye": 11, "fx_mouth": 11, "fx_neck": 7}, "back": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 21, "neck": 25, "fs": 1.0}}, "goblin": {"front": {"hat": 10, "hs": 1.0, "eye": 14, "mouth": 22, "neck": 26, "fs": 1.0}, "side": {"hat": 11, "hs": 1.0, "eye": 15, "mouth": 23, "neck": 27, "fs": 1.0, "dx_eye": 4, "dx_mouth": 4, "dx_neck": 1, "fx_eye": 12, "fx_mouth": 13, "fx_neck": 8}, "back": {"hat": 13, "hs": 1.0, "eye": 17, "mouth": 25, "neck": 29, "fs": 1.0}}, "orc": {"front": {"hat": 12, "hs": 1.0, "eye": 18, "mouth": 23, "neck": 28, "fs": 1.0}, "side": {"hat": 11, "hs": 1.0, "eye": 19, "mouth": 23, "neck": 27, "fs": 1.0, "hx": 6, "dx_eye": 9, "dx_mouth": 13, "dx_neck": 5, "fx_eye": 16, "fx_mouth": 17, "fx_neck": 12}, "back": {"hat": 12, "hs": 1.0, "eye": 17, "mouth": 23, "neck": 28, "fs": 1.0}}}
-# точечные поправки «раса/вид/вещь» (или «*/вид/вещь»): [сдвиг x, сдвиг y, масштаб]
-const OVER := {"*/side/headphones": [0, 6, 1.0], "human/side/headphones": [-2, 6, 1.0], "goblin/side/headphones": [-6, 7, 1.0], "orc/side/headphones": [0, 11, 1.0], "*/side/bandana": [2, 2, 1.0], "*/front/bandana": [0, 1, 1.0], "*/back/bandana": [0, 1, 1.0], "*/side/mouse_ears": [2, 1, 1.0], "*/side/bowtie": [-1, 2, 1.0], "*/front/bowtie": [0, 1, 1.0], "orc/front/bandana": [0, 3, 1.0], "orc/back/bandana": [0, 2, 1.0], "orc/side/bandana": [2, 3, 1.0], "orc/front/viking": [0, 6, 1.1],
-	"orc/front/headphones": [0, 5, 1.0], "orc/back/headphones": [0, 5, 1.0], "orc/side/viking": [-1, 7, 1.1], "orc/back/viking": [0, 6, 1.1], "goblin/front/headphones": [0, -2, 1.0], "goblin/back/headphones": [0, -2, 1.0]}
-const FACE_ROW := {"glasses": "eye", "sunglasses": "eye", "eyepatch": "eye", "mustache": "mouth", "scarf": "neck", "bowtie": "neck"}
-const ITEM_SC := {"scarf": 0.7, "headphones": 0.62}
-const ITEM_DY := {"headphones": 5, "viking": -2}
+# посадка вещей: assets/acc/fit.json, ключ «раса/вид/вещь» → [dx, dy, масштаб] в пикселях кадра от центра головы (cx)
+# и верха головы (top): у шапки dy — её НИЖНИЙ край, у лицевых вещей — центр. Поверх — user://fit_user.json
+# (редактор посадки у зеркала), так подгонку можно поправить прямо в игре и прислать файл
+const FIT_RES := "res://assets/acc/fit.json"
+const FIT_USER := "user://fit_user.json"
+
+
+static func _read_json(path: String) -> Dictionary:
+	var f := File.new()
+	if not f.file_exists(path) or f.open(path, File.READ) != OK:
+		return {}
+	var d = parse_json(f.get_as_text())
+	f.close()
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+# кэш в мета-данных Engine: у статических функций Godot 3 нет статических переменных
+static func fits() -> Dictionary:
+	if Engine.has_meta("acc_fit"):
+		return Engine.get_meta("acc_fit")
+	var d := _read_json(FIT_RES)
+	var u := _read_json(FIT_USER)
+	for k in u:
+		d[k] = u[k]
+	Engine.set_meta("acc_fit", d)
+	Engine.set_meta("acc_fit_user", u)
+	return d
+
+
+static func fit_of(race: String, view: String, id: String) -> Array:
+	var a = fits().get("%s/%s/%s" % [race, view, id])
+	if typeof(a) == TYPE_ARRAY and a.size() >= 3:
+		return [float(a[0]), float(a[1]), float(a[2])]
+	return [0.0, 12.0 if id in HATS else 17.0, 1.0]
+
+
+# правка из редактора: пишем в пользовательский файл и сразу в кэш
+static func set_fit(race: String, view: String, id: String, v: Array) -> void:
+	var k := "%s/%s/%s" % [race, view, id]
+	fits()[k] = v
+	var u: Dictionary = Engine.get_meta("acc_fit_user")
+	u[k] = v
+	_save_user(u)
+
+
+static func reset_fit(race: String, view: String, id: String) -> void:
+	var k := "%s/%s/%s" % [race, view, id]
+	fits()
+	var u: Dictionary = Engine.get_meta("acc_fit_user")
+	u.erase(k)
+	_save_user(u)
+	Engine.remove_meta("acc_fit")
+	fits()
+
+
+static func user_fit_json() -> String:
+	fits()
+	var u: Dictionary = Engine.get_meta("acc_fit_user")
+	var keys := u.keys()
+	keys.sort()
+	var lines := []
+	for k in keys:
+		lines.append("\"%s\": %s" % [k, to_json(u[k])])
+	return "{\n" + PoolStringArray(lines).join(",\n") + "\n}\n"
+
+
+static func _save_user(u: Dictionary) -> void:
+	Engine.set_meta("acc_fit_user", u)
+	var f := File.new()
+	if f.open(FIT_USER, File.WRITE) == OK:
+		f.store_string(user_fit_json())
+		f.close()
+
 
 static func meta() -> Dictionary:
 	var f := File.new()
@@ -48,17 +112,6 @@ static func tex(path: String) -> Texture:
 	var t: Texture = load(path)
 	t.flags = 0
 	return t
-
-
-static func over(race: String, view: String, id: String) -> Array:
-	return OVER.get("%s/%s/%s" % [race, view, id], OVER.get("*/%s/%s" % [view, id], [0, 0, 1.0]))
-
-
-# центр вещи в пикселях тела (без отражения); сбоку лицевые вещи прижимаются правым краем к лицу
-static func face_cx(fit: Dictionary, row: String, view: String, t: Texture, sc: float) -> float:
-	if view == "side" and fit.has("fx_" + row) and t:
-		return fit["fx_" + row] - t.get_width() * sc / 2.0
-	return fit.get("dx_" + row, 0.0)
 
 
 # у гоблина и орка свои версии вещей, нарисованные сразу нужного размера
@@ -212,22 +265,19 @@ func _refresh(force: bool) -> void:
 		s.flip_h = flip
 		s.offset = Vector2(-W / 2.0, 0)
 	var hi: Dictionary = M[race]["frames"].get(key, {"top": 2, "cx": W / 2.0})
-	var fit: Dictionary = FIT[race][view]
 	var sg := -1.0 if flip else 1.0
 	var cx: float = (hi["cx"] - W / 2.0) * sg
 	var top: float = hi["top"]
 	var h_id: String = look.get("hat", "")
-	var ho: Array = over(race, view, h_id)
-	_place(hat, h_id, view, flip, fit["hs"] * ITEM_SC.get(h_id, 1.0) * ho[2], cx + (fit.get("hx", 0.0) + ho[0]) * sg,
-		H - (top + fit["hat"] + ITEM_DY.get(h_id, 0) + ho[1]), "bottom")
+	if not h_id in HATS:
+		h_id = ""
+	var hf: Array = fit_of(race, view, h_id)
+	_place(hat, h_id, view, flip, hf[2], cx + hf[0] * sg, H - (top + hf[1]), "bottom")
 	var f: String = look.get("face", "")
 	if view == "back" or not f in FACES:
 		f = ""
-	var row: String = FACE_ROW.get(f, "eye")
-	var fo: Array = over(race, view, f)
-	var fsc: float = fit["fs"] * ITEM_SC.get(f, 1.0) * fo[2]
-	var ft: Texture = acc_tex(race, f, view) if f != "" else null
-	_place(face, f, view, flip, fsc, cx + (face_cx(fit, row, view, ft, fsc) + fo[0]) * sg, H - (top + fit[row] + fo[1]), "center")
+	var ff: Array = fit_of(race, view, f)
+	_place(face, f, view, flip, ff[2], cx + ff[0] * sg, H - (top + ff[1]), "center")
 	headspr.visible = false
 	if down != "":
 		hat.visible = false
@@ -335,35 +385,25 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 	var at := tex("res://assets/players/%s_%s_apron.png" % [race, key])
 	layers.append([at, Vector2.ZERO, 1.0, APRONS[int(l.get("apron", 0)) % APRONS.size()]])
 	var hi: Dictionary = M2[race]["frames"].get(key, {"top": 2, "cx": W / 2.0})
-	var fit: Dictionary = FIT[race][view]
 	var top: float = hi["top"]
 	var face_id: String = l.get("face", "")
 	if view == "back" or not face_id in FACES:
 		face_id = ""
-	if face_id != "":
-		var ft := acc_tex(race, face_id, view)
-		if ft:
-			var row: String = FACE_ROW.get(face_id, "eye")
-			var fo: Array = over(race, view, face_id)
-			var fs: float = fit["fs"] * ITEM_SC.get(face_id, 1.0) * fo[2]
-			var fw: float = ft.get_width() * fs
-			var fh: float = ft.get_height() * fs
-			var fp := Vector2(hi["cx"] + face_cx(fit, row, view, ft, fs) + fo[0] - fw / 2.0, top + fit[row] + fo[1] - fh / 2.0)
-			if fs == 1.0:
-				fp = fp.round()
-			layers.append([ft, fp, fs, Color(1, 1, 1)])
 	var hat_id: String = l.get("hat", "")
-	if hat_id != "":
-		var ht := acc_tex(race, hat_id, view)
-		if ht:
-			var ho: Array = over(race, view, hat_id)
-			var hs: float = fit["hs"] * ITEM_SC.get(hat_id, 1.0) * ho[2]
-			var hw: float = ht.get_width() * hs
-			var hh: float = ht.get_height() * hs
-			var hp := Vector2(hi["cx"] + fit.get("hx", 0.0) + ho[0] - hw / 2.0, top + fit["hat"] + ITEM_DY.get(hat_id, 0) + ho[1] - hh)
-			if hs == 1.0:
-				hp = hp.round()
-			layers.append([ht, hp, hs, Color(1, 1, 1)])
+	if not hat_id in HATS:
+		hat_id = ""
+	for id in [face_id, hat_id]:
+		if id == "":
+			continue
+		var t: Texture = acc_tex(race, id, view)
+		if t == null:
+			continue
+		var a: Array = fit_of(race, view, id)
+		var sz: Vector2 = Vector2(t.get_width(), t.get_height()) * a[2]
+		var p: Vector2 = Vector2(hi["cx"] + a[0] - sz.x / 2.0, top + a[1] - (sz.y if id in HATS else sz.y / 2.0))
+		if a[2] == 1.0:
+			p = p.round()
+		layers.append([t, p, a[2], Color(1, 1, 1)])
 	# общий прямоугольник всех слоёв
 	var r := Rect2(Vector2.ZERO, Vector2(W, H))
 	for L in layers:

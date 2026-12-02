@@ -22,6 +22,10 @@ var rows := {}
 var edit := {}
 var saved := {}
 var view_i := 0
+var fit_row: HBoxContainer
+var fit_slot := "hat"
+var fit_slot_btn: Button
+var fit_info: Label
 const VIEWS := ["front", "side", "back"]
 
 
@@ -93,6 +97,7 @@ func _process(_d: float) -> void:
 	_spd = lerp(_spd, spd, 0.3)
 	doll.walking = _spd > 0.4
 	doll.carrying = p.held != null
+	_mirror_hands(p)
 	doll.set_state(p.down_dir if p.stun_t > 0.0 else "", p.curse == "bighead")
 	var E: Vector3 = p.cam.global_transform.origin
 	var C: Vector3 = global_transform.origin + Vector3(0, GLASS_Y, 0)
@@ -116,6 +121,56 @@ func _process(_d: float) -> void:
 	var oy: float = rel.dot(b.y) * k
 	cam.keep_aspect = Camera.KEEP_WIDTH
 	cam.set_frustum(GW * k, Vector2(ox, oy), nr, 40.0)
+
+
+# коробки в руках висят перед камерой игрока, а в отражении это далеко от нарисованных рук: «летают».
+# Поэтому настоящие коробки зеркалу не показываем (слой 4), а в руки кукле кладём их копию
+var _hidden := []
+var _proxy: MeshInstance
+
+
+func _mirror_hands(p) -> void:
+	var now := []
+	for b in p.stack:
+		if is_instance_valid(b):
+			now.append(b)
+	for b in _hidden:
+		if is_instance_valid(b) and not b in now:
+			_set_vis_layers(b, 1)
+	for b in now:
+		if not b in _hidden:
+			_set_vis_layers(b, 4)
+	_hidden = now
+	if _proxy == null:
+		_proxy = MeshInstance.new()
+		_proxy.mesh = CubeMesh.new()
+		_proxy.layers = 2
+		doll.add_child(_proxy)
+	var top = p.held
+	_proxy.visible = top != null and is_instance_valid(top) and doll.down == ""
+	if not _proxy.visible:
+		return
+	var mi: MeshInstance = null
+	for ch in top.get_children():
+		if ch is MeshInstance:
+			mi = ch
+			break
+	if mi == null:
+		_proxy.visible = false
+		return
+	var sz: Vector3 = top.size
+	# в руках кукла держит коробку поменьше: иначе она закрывает лицо
+	var k: float = min(1.0, 0.42 / max(sz.x, max(sz.y, sz.z)))
+	(_proxy.mesh as CubeMesh).size = sz * k
+	_proxy.material_override = mi.material_override
+	_proxy.translation = Vector3(0, 1.05, -0.22 - sz.z * k / 2.0)
+
+
+func _set_vis_layers(n: Node, l: int) -> void:
+	for ch in n.get_children():
+		if ch is VisualInstance:
+			ch.layers = l
+		_set_vis_layers(ch, l)
 
 
 # ---------------------------------------------------------------- редактор
@@ -212,13 +267,100 @@ func open() -> void:
 	buy_btn.add_font_override("font", font)
 	buy_btn.connect("pressed", self, "_buy")
 	br.add_child(buy_btn)
+	var fb := Button.new()
+	fb.text = tr("Подгонка")
+	fb.hint_tooltip = tr("Подвинуть шапку или очки, если сидят криво")
+	fb.add_font_override("font", font)
+	fb.connect("pressed", self, "_toggle_fit")
+	br.add_child(fb)
 	var ok := Button.new()
 	ok.text = tr("Готово")
 	ok.add_font_override("font", font)
 	ok.connect("pressed", self, "close")
 	br.add_child(ok)
+	_build_fit_row(v, font)
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_refresh()
+
+
+# ---- редактор посадки: двигает надетую вещь для текущей расы и ракурса, пишет user://fit_user.json
+func _build_fit_row(v: VBoxContainer, font: Font) -> void:
+	fit_row = HBoxContainer.new()
+	fit_row.visible = false
+	v.add_child(fit_row)
+	fit_slot_btn = Button.new()
+	fit_slot_btn.add_font_override("font", font)
+	fit_slot_btn.rect_min_size = Vector2(64, 0)
+	fit_slot_btn.connect("pressed", self, "_fit_slot")
+	fit_row.add_child(fit_slot_btn)
+	for b in [["<", -1, 0, 0], [">", 1, 0, 0], ["^", 0, -1, 0], ["v", 0, 1, 0], ["-", 0, 0, -1], ["+", 0, 0, 1]]:
+		var bt := Button.new()
+		bt.text = b[0]
+		bt.add_font_override("font", font)
+		bt.connect("pressed", self, "_fit_nudge", [b[1], b[2], b[3]])
+		fit_row.add_child(bt)
+	fit_info = Label.new()
+	fit_info.rect_min_size = Vector2(70, 0)
+	fit_info.add_font_override("font", font)
+	fit_row.add_child(fit_info)
+	var rs := Button.new()
+	rs.text = tr("Сброс")
+	rs.add_font_override("font", font)
+	rs.connect("pressed", self, "_fit_reset")
+	fit_row.add_child(rs)
+	var cp := Button.new()
+	cp.text = tr("Копировать")
+	cp.hint_tooltip = tr("Скопировать все правки посадки (файл fit_user.json в папке сохранений)")
+	cp.add_font_override("font", font)
+	cp.connect("pressed", self, "_fit_copy")
+	fit_row.add_child(cp)
+
+
+func _toggle_fit() -> void:
+	fit_row.visible = not fit_row.visible
+	_refresh()
+
+
+func _fit_slot() -> void:
+	fit_slot = "face" if fit_slot == "hat" else "hat"
+	_refresh()
+
+
+# какую вещь сейчас двигаем; сзади лица не видно — тогда только шапка
+func _fit_id() -> String:
+	var view: String = VIEWS[view_i]
+	if fit_slot == "face" and view == "back":
+		return ""
+	return edit.get(fit_slot, "")
+
+
+func _fit_nudge(dx: int, dy: int, ds: int) -> void:
+	var id := _fit_id()
+	if id == "":
+		return
+	var a: Array = Doll.fit_of(edit["race"], VIEWS[view_i], id)
+	a[0] += dx
+	a[1] += dy
+	a[2] = clamp(stepify(a[2] + ds * 0.05, 0.01), 0.4, 2.5)
+	Doll.set_fit(edit["race"], VIEWS[view_i], id, a)
+	_fit_changed()
+
+
+func _fit_reset() -> void:
+	var id := _fit_id()
+	if id != "":
+		Doll.reset_fit(edit["race"], VIEWS[view_i], id)
+		_fit_changed()
+
+
+func _fit_copy() -> void:
+	OS.clipboard = Doll.user_fit_json()
+	main._flash(tr("Скопировано: пришли это разработчику"), 2.5)
+
+
+func _fit_changed() -> void:
+	doll._view = ""  # отражение перерисует вещь
 	_refresh()
 
 
@@ -281,6 +423,14 @@ func _refresh() -> void:
 		var locked: bool = not Doll.owns(edit[key])
 		rows[key].add_color_override("font_color", Color(0.55, 0.35, 0.3) if locked else Color(0.24, 0.14, 0.07))
 	Doll.preview_into(preview, edit, VIEWS[view_i], 2.0)
+	if fit_row and fit_row.visible:
+		fit_slot_btn.text = tr("Шапка") if fit_slot == "hat" else tr("Лицо")
+		var id := _fit_id()
+		if id == "":
+			fit_info.text = tr("нет вещи")
+		else:
+			var a: Array = Doll.fit_of(edit["race"], VIEWS[view_i], id)
+			fit_info.text = "%d,%d x%.2f" % [a[0], a[1], a[2]]
 	var lk := _cur_locked()
 	if lk == "":
 		info.text = (tr("Личный кошелёк: %d") if Net.active else tr("Монеты: %d")) % _coins()
