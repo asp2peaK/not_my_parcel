@@ -36,6 +36,7 @@ var reopen_settings := false
 # внешний вид игрока (зеркало) и купленные вещи — общие для всех режимов
 var look := {"nick": "", "race": "human", "skin": 0, "apron": 0, "hat": "", "face": ""}
 var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
+var last_slot := 1  # слот сохранения, с которым играли последним (Game.slot)
 const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60}
 var owned := ["human", "postal", "beanie", "glasses"]  # после смены языка снова открыть настройки
 
@@ -205,6 +206,7 @@ func save_cfg() -> void:
 	lang_saved = true
 	c.set_value("game", "twitch", twitch)
 	c.set_value("game", "streamer", streamer)
+	c.set_value("game", "slot", last_slot)
 	c.set_value("input", "sens", sens)
 	c.set_value("input", "keys", keys)
 	c.set_value("player", "look", look)
@@ -230,6 +232,7 @@ func load_cfg() -> void:
 			lang = "en"
 	twitch = str(c.get_value("game", "twitch", twitch))
 	streamer = bool(c.get_value("game", "streamer", streamer))
+	last_slot = int(clamp(int(c.get_value("game", "slot", 1)), 1, 5))
 	sens = c.get_value("input", "sens", sens)
 	var lk = c.get_value("player", "look", {})
 	if typeof(lk) == TYPE_DICTIONARY:

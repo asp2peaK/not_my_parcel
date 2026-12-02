@@ -95,6 +95,14 @@ var queue_n := 0  # длина очереди для HUD (у гостя прих
 var customers := []
 var total_customers := 8
 var shift_over := false
+var evening := false
+var pause_coop_btn: Button
+var coop_host_panel: PanelContainer
+var coop_host_status: Label
+var coop_host_start: Button
+var coop_host_invite: Button
+var players_panel: PanelContainer
+var players_label: Label  # после смены: ходим по пункту, утро — через раскладушку
 var player
 var counter_area: Area
 
@@ -111,6 +119,10 @@ var hud_event: Label
 var hud_tut: Label
 var hud_help: Label
 var cat  # кот на стойке (scripts/cat.gd)
+const HATCH_W := 1.3
+var hatch: StaticBody
+var hatch_wall: StaticBody
+var hatch_flap: MeshInstance
 var returns  # стол возвратов (scripts/returns.gd)
 var extras  # кофемашина, камера, лежанка (scripts/extras.gd)
 var story  # письма владельца (scripts/story.gd)
@@ -215,6 +227,9 @@ func _ready() -> void:
 			Game.event = a.substr(8)
 		if a == "--tut":
 			Game.tutorial_done = false
+		if a == "--newtut" and not Engine.has_meta("tuttest"):
+			Game.new_game()
+			Game.phase = "closed"
 		if a == "--decor":
 			for id in Career.DECOR:
 				Game.decor[id] = true
@@ -268,7 +283,7 @@ func _ready() -> void:
 
 	_play_music()
 	Sfx.set_ambient(true)
-	if Game.mode == "career" and Game.tasks_day != Game.day:
+	if Game.mode == "career" and Game.tasks_day != Game.day and not Game.is_tut():
 		Game.tasks = Career.pick_tasks(Game.day, Game.lvl("freezer") > 0, Game.letters_on())
 		Game.tasks_day = Game.day
 	if Game.mode == "chaos":
@@ -370,6 +385,14 @@ func _ready() -> void:
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
 		_lowtest()
+	if "--shotcoophost" in OS.get_cmdline_args():
+		_coophosttest()
+	if "--shottut" in OS.get_cmdline_args():
+		_tuttest()
+	if "--shotevening" in OS.get_cmdline_args():
+		_eveningtest()
+	if "--shothatch" in OS.get_cmdline_args():
+		_hatchtest()
 	if "--shotqueue" in OS.get_cmdline_args():
 		_queuetest()
 	if "--shotshop" in OS.get_cmdline_args():
@@ -421,6 +444,9 @@ func _esc() -> bool:
 	if carrying:
 		_drop_carry(true)  # вернуть декор/стеллаж на место
 		return true
+	if coop_host_panel and coop_host_panel.visible:
+		_coop_host_cancel()
+		return true
 	if pause_panel.visible and get_tree().paused:
 		for ch in pause_panel.get_parent().get_children():
 			if ch.has_method("_close") and ch.get_script() == preload("res://scripts/settings_panel.gd") and ch.visible:
@@ -434,13 +460,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if carrying and event.is_action_pressed("restart"):
 		_rotate_carried()  # R — повернуть стеллаж поперёк / обратно, декор — на 90°
 		return
-	if event.is_action_pressed("ui_cancel") and not shift_over:
+	if event is InputEventKey and event.scancode == KEY_TAB and not event.echo and Net.active:
+		_show_players(event.pressed)
+		return
+	if event.is_action_pressed("ui_cancel") and (not shift_over or evening):
 		_set_paused(not get_tree().paused)
 		return
 	if not shift_over or shop_panel.visible or net_client():
 		return
 	if event.is_action_pressed("restart"):
-		if hc_fired or (hardcore_on() and not chaos_over):
+		if evening or hc_fired or (hardcore_on() and not chaos_over):
 			return
 		if chaos_over:
 			_open_shop()
@@ -574,10 +603,24 @@ func _build_room() -> void:
 	solid(Vector3(0.2, 3.4, 16), Vector3(-7, 1.6, -3), wall)
 	solid(Vector3(0.2, 3.4, 16), Vector3(7, 1.6, -3), wall)
 
-	# Стойка выдачи на всю ширину + невидимая стенка, чтобы игрок не перелез
-	solid(Vector3(14, 0.95, 0.8), Vector3(0, 0.475, 0), wood)
-	solid(Vector3(14, 3.2, 0.1), Vector3(0, 2.55, 0.45), null, 2)
-	deco(Vector3(14, 0.05, 0.9), Vector3(0, 0.975, 0), mat("env_wood", 0.8, Color(0.8, 0.68, 0.6)))
+	# Стойка выдачи на всю ширину + невидимая стенка, чтобы игрок не перелез.
+	# Справа откидная доска (v0.20): пока пункт закрыт, через неё можно выйти в зал
+	var top_m := mat("env_wood", 0.8, Color(0.8, 0.68, 0.6))
+	solid(Vector3(14 - HATCH_W, 0.95, 0.8), Vector3(-HATCH_W / 2.0, 0.475, 0), wood)
+	solid(Vector3(14 - HATCH_W, 3.2, 0.1), Vector3(-HATCH_W / 2.0, 2.55, 0.45), null, 2)
+	deco(Vector3(14 - HATCH_W, 0.05, 0.9), Vector3(-HATCH_W / 2.0, 0.975, 0), top_m)
+	hatch = solid(Vector3(HATCH_W, 0.95, 0.8), Vector3(7 - HATCH_W / 2.0, 0.475, 0), wood)
+	var ht := MeshInstance.new()
+	var htm := CubeMesh.new()
+	htm.size = Vector3(HATCH_W, 0.05, 0.9)
+	ht.mesh = htm
+	ht.material_override = top_m
+	ht.translation = Vector3(0, 0.5, 0)
+	hatch.add_child(ht)
+	hatch_wall = solid(Vector3(HATCH_W, 3.2, 0.1), Vector3(7 - HATCH_W / 2.0, 2.55, 0.45), null, 2)
+	# поднятая доска: стоит торчком у стены, когда проход открыт
+	hatch_flap = deco(Vector3(0.06, 0.95, 0.8), Vector3(6.86, 1.45, 0), top_m)
+	hatch_flap.visible = false
 
 	counter_area = Area.new()
 	counter_area.collision_layer = 0
@@ -1331,7 +1374,7 @@ func _portal_wave(n: int) -> void:
 
 # ---------------------------------------------------------------- customers
 func clock_mode() -> bool:
-	return Game.mode == "career"
+	return Game.mode == "career" and not Game.is_tut()
 
 
 # игровые часы: 9:00 в начале смены, 21:00 — закрытие дверей
@@ -1505,6 +1548,8 @@ func _spawn_customer() -> bool:
 	for a in OS.get_cmdline_args():
 		if a == "--scam" and spawned == 1:
 			scam_chance = 1.0
+	if Game.is_tut():
+		scam_chance = 1.0 if spawned == 3 else 0.0  # обучение: третий — мошенник
 	c.scammer = randf() < scam_chance
 	c.receipt_code = p.code
 	if c.scammer:
@@ -1514,7 +1559,7 @@ func _spawn_customer() -> bool:
 			while other == p.code:
 				other = pick(CODES)
 			c.receipt_code = other
-	c.grabber = kind == "thief" and (randf() < 0.5 or "--grab" in OS.get_cmdline_args())
+	c.grabber = kind == "thief" and (randf() < 0.5 or "--grab" in OS.get_cmdline_args()) and not Game.is_tut()
 	if p.valuable:
 		c.safe_pin = p.get_meta("pin")
 		if c.scammer:
@@ -1623,6 +1668,8 @@ func _on_customer_left(happy: bool, c) -> void:
 	if c.kicked:
 		pass  # штраф/награда уже посчитаны у кнопки
 	elif not happy and c.scammer:
+		if tut_step == 4:
+			tut_step = 5
 		_flash(tr("Мошенник ушёл ни с чем."), 2.0)
 	elif not happy:
 		failed += 1
@@ -1676,7 +1723,9 @@ func _on_customer_arrived(c) -> void:
 			if w != c:
 				w.patience -= 6.0
 				w._say(tr("Эй! Король без очереди?!"), Color(1, 0.6, 0.3), 2.0)
-	if c.scammer and not "hint_receipt" in Game.seen_kinds:
+	if c.scammer and tut_step >= 0 and Game.is_tut():
+		tut_step = 4
+	elif c.scammer and not "hint_receipt" in Game.seen_kinds:
 		Game.seen_kinds.append("hint_receipt")
 		_flash(tr("Посмотри на ЧЕК на стойке! Подделка (кривая печать или чужой номер)?\nЖми красную кнопку «ВОН!» у окна"), 6.0)
 	if tut_step == 0:
@@ -1737,6 +1786,8 @@ func _press_kick(btn) -> void:
 	if returns.on_kick(c):
 		return
 	if c.scammer:
+		if tut_step == 4:
+			tut_step = 5
 		stat("scam")
 		Ach.add("kicked")
 		money += 15
@@ -2202,6 +2253,9 @@ func _end_shift() -> void:
 	end_buttons.visible = true
 	var txt := ""
 	var side := []
+	if Game.is_tut():
+		_end_tutorial()
+		return
 	if Game.mode == "chaos":
 		var best_before := Game.chaos_best
 		var score := money
@@ -2214,6 +2268,7 @@ func _end_shift() -> void:
 			txt += "\n\n" + tr("НОВЫЙ РЕКОРД!")
 		end_buttons.get_child(0).text = tr("Ещё раз")
 		end_buttons.get_child(1).text = tr("В меню")
+		end_buttons.get_child(2).visible = false
 	else:
 		# задания дня
 		var done_n := 0
@@ -2550,7 +2605,7 @@ func _update_tutorial() -> void:
 		10:
 			t = tr("ОБУЧЕНИЕ: пункт пока ЗАКРЫТ, клиентов нет. Чтобы начать смену, подойди к табличке «CLOSED» над стойкой (жёлтая стрелка) и кликни по ней (ЛКМ или E).")
 		11:
-			t = tr("Новый день! Пока закрыто: ноутбук — магазин улучшений, доска — задания, раскладушка — сохранить и выйти. Готов — переверни табличку (стрелка).")
+			t = tr("Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохранить и выйти. Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).")
 		0:
 			t = tr("ОБУЧЕНИЕ: пункт открыт! Клиенты приходят сами, звонить не надо (звонок на стойке — позвать следующего быстрее). Первый уже идёт...")
 		1:
@@ -2562,9 +2617,16 @@ func _update_tutorial() -> void:
 		2:
 			t = tr("Неси к стойке. ПКМ — положить аккуратно, зажать ЛКМ — швырнуть (сильнее держишь — дальше летит).")
 		3:
-			t = tr("Отлично! Дальше сам. Следи за терпением клиентов (полоска над головой). Когда все уйдут, смена закончится. Удачи!")
+			if Game.is_tut():
+				t = tr("Отлично! Из портала у склада прилетают новые посылки — разложи их по полкам (ПКМ — поставить). Следи за терпением клиентов: полоска над головой.")
+			else:
+				t = tr("Отлично! Дальше сам. Следи за терпением клиентов (полоска над головой). Когда все уйдут, смена закончится. Удачи!")
+		4:
+			t = tr("Этот клиент — МОШЕННИК! Посмотри на чек на стойке: кривая печать или чужой номер. Жми красную кнопку «ВОН!» у окна.")
+		5:
+			t = tr("Мошенник разоблачён! Обучение почти пройдено: выдай оставшимся их посылки, и смена закончится.")
 	hud_tut.text = Pad.prompt(t)
-	if tut_step == 3 and not Game.tutorial_done:
+	if tut_step == 3 and not Game.tutorial_done and not Game.is_tut():
 		Game.tutorial_done = true
 		Game.save_game()
 		yield(get_tree().create_timer(6.0, false), "timeout")
@@ -2582,6 +2644,8 @@ func _set_paused(on: bool) -> void:
 		return
 	get_tree().paused = on
 	pause_panel.visible = on
+	if pause_coop_btn:
+		pause_coop_btn.visible = can_host_coop()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED)
 	if Net.active and Net.is_host:
 		drop_wait = false
@@ -2646,6 +2710,11 @@ func _retry() -> void:
 
 
 func _open_shop() -> void:
+	if Game.tut_replay:
+		Game.tut_replay = false
+		Game.mode = "career"
+		_to_menu()
+		return
 	if chaos_over:
 		Game.start_chaos()
 		get_tree().reload_current_scene()
@@ -3018,6 +3087,7 @@ func _build_hud() -> void:
 	root.add_child(end_buttons)
 	_button(end_buttons, tr("Закрыть пункт [N]"), "_open_shop")
 	_button(end_buttons, tr("Переиграть [R]"), "_retry")
+	_button(end_buttons, tr("Остаться на вечер"), "_stay_evening")
 
 	shop_panel = PanelContainer.new()
 	shop_panel.rect_position = Vector2(48, 14)
@@ -3041,6 +3111,7 @@ func _build_hud() -> void:
 	UiTheme.banner(pl)
 	pv.add_child(pl)
 	_button(pv, tr("Продолжить"), "_set_paused", [false])
+	pause_coop_btn = _button(pv, tr("Позвать друзей (кооп)"), "_open_coop_host")
 	_button(pv, tr("Настройки"), "_open_settings")
 	_button(pv, tr("Выйти в меню"), "_to_menu")
 	_button(pv, tr("Выйти из игры"), "_quit")
@@ -3223,6 +3294,11 @@ func _begin_shift() -> void:
 	# пункт открыт: пошли клиенты и поставки
 	Game.phase = "open"
 	is_open = true
+	_set_hatch(false)
+	if player and player.global_transform.origin.z > 0.0:
+		# открываемся, а работник в зале: возвращаем за стойку
+		player.global_transform.origin = Vector3(7 - HATCH_W / 2.0, 0.05, -1.2)
+		_flash(tr("Пункт открыт — работник за стойку!"), 2.0)
 	Mods.emit_signal("shift_started", self)
 	if Game.mode == "career":
 		if Game.district_idx() >= 1:
@@ -3261,6 +3337,8 @@ func _begin_shift() -> void:
 		hint = tr("ПОСЛЕДНЯЯ СМЕНА. Сегодня придёт сам Тёмный Почтмейстер...")
 	if Game.mode == "chaos":
 		_flash(tr("РЕЖИМ ХАОСА!\n24 клиента, посылки буянят. Заработай как можно больше!"), 5.0)
+	elif Game.is_tut():
+		_flash(tr("ОБУЧЕНИЕ\nТри клиента. Деньги в обучении не идут в кассу."), 5.0)
 	else:
 		_flash(tr("СМЕНА %d — %s\n%s") % [Game.day, tr(Game.district()["name"]), hint], 5.0)
 	if Game.mode == "career" and Game.tutorial_done and not Game.tasks.empty():
@@ -3307,7 +3385,7 @@ func _build_closed_props() -> void:
 	var cot: Sprite3D = _adopt(cr, prop("cot", Vector3.ZERO, 0, 1.1))
 	cot.double_sided = true  # сзади тоже видно, а не пустота
 	_adopt(cr, solid(Vector3(1.85, 0.62, 0.68), Vector3(0, 0.31, 0), null))
-	var sb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: сохраниться и выйти в меню"), "_sleep")
+	var sb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: поспать до утра (после смены) или сохраниться и выйти"), "_sleep")
 	sb.translation = Vector3(0.5, 0.32, 0)
 	var mb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)"), "_pick_decor")
 	mb.translation = Vector3(-0.5, 0.32, 0)
@@ -3319,8 +3397,19 @@ func _build_closed_props() -> void:
 	_clickable(bl, Vector3(0.1, 0.08, 0.1), tr("[ЛКМ/E] Звонок: позвать следующего клиента"), "_ring_desk")
 
 
+# откидная доска в стойке: true — проход в зал открыт (только пока пункт закрыт)
+func _set_hatch(open: bool) -> void:
+	if hatch == null:
+		return
+	hatch.collision_layer = 0 if open else 1
+	hatch_wall.collision_layer = 0 if open else 2
+	hatch.visible = not open
+	hatch_flap.visible = open
+
+
 func _enter_closed() -> void:
 	is_open = false
+	_set_hatch(Game.mode != "chaos")
 	if Game.mode == "career" and not Net.active:
 		if not Game.tutorial_done:
 			tut_step = 10
@@ -3342,6 +3431,8 @@ func _enter_closed() -> void:
 		_flash(tr("ПУНКТ ЗАКРЫТ — смена %d, %s") % [Game.day, tr(Game.district()["name"])], 4.0)
 	else:
 		_flash(tr("ПУНКТ ЗАКРЫТ — смена %d, %s\nРазложи утреннюю поставку, загляни в ноутбук, переставь декор.\nПереверни табличку на окне — и открываемся!") % [Game.day, tr(Game.district()["name"])], 8.0)
+	if Game.mode == "career" and Game.tutorial_done:
+		_tip_later("hatch", 9.0)
 	_refresh_hud()
 
 
@@ -3380,6 +3471,9 @@ remote func net_open() -> void:
 
 
 func _open_laptop(_b) -> void:
+	if Game.is_tut():
+		_flash(tr("Магазин откроется после обучения."), 1.8)
+		return
 	if is_open:
 		_flash(tr("Магазин работает, когда пункт закрыт."), 1.5)
 		return
@@ -3406,7 +3500,44 @@ func _close_laptop() -> void:
 		get_tree().reload_current_scene()
 
 
+# вечер после смены: можно походить по пункту, раскладушка — следующий день
+# конец смены 0: ни денег, ни статистики — сразу в карьеру (или в меню, если это повтор)
+func _end_tutorial() -> void:
+	money = 0
+	Game.tutorial_done = true
+	Game.rep = 50
+	Game.tokens = 0
+	tut_step = -1
+	var txt := tr("ОБУЧЕНИЕ ПРОЙДЕНО!\n\nТеперь ты знаешь главное: номер на коробке, стойка, полки и кнопка «ВОН!».\nДальше — настоящие смены: деньги, задания, улучшения.")
+	hud_panel_text.text = txt
+	hud_panel_side.text = ""
+	hud_panel.visible = true
+	end_buttons.get_child(1).visible = false
+	end_buttons.get_child(2).visible = false
+	if Game.tut_replay:
+		end_buttons.get_child(0).text = tr("В меню")
+	else:
+		end_buttons.get_child(0).text = tr("Начать карьеру [N]")
+
+
+func _stay_evening() -> void:
+	evening = true
+	hud_panel.visible = false
+	end_buttons.visible = false
+	_set_hatch(true)
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_flash(tr("Вечер. Ляг на раскладушку — наступит утро (или N)."), 4.0)
+
+
 func _sleep(_b) -> void:
+	if shift_over and not chaos_over and not hc_fired and Game.mode == "career":
+		# одна раскладушка на всех: кто бы ни лёг — наступает утро
+		if net_client():
+			rpc_id(1, "net_sleep")
+			_flash(tr("Спокойной ночи..."), 1.5)
+		else:
+			_open_shop()
+		return
 	if is_open:
 		_flash(tr("Спать на работе нельзя! Только когда пункт закрыт."), 1.5)
 		return
@@ -4055,6 +4186,8 @@ var _garland_t := 0.0
 
 
 func stat(key: String, n := 1) -> void:
+	if Game.is_tut():
+		return
 	stats[key] = int(stats.get(key, 0)) + n
 	if hud_tasks:
 		_refresh_tasks()
@@ -5260,9 +5393,17 @@ remote func net_end_shift(txt: String, w := 0) -> void:
 	Ach.unlock("ACH_COOP")
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_add_wallet(w)
-	hud_panel_text.text = txt + _wallet_line(w) + tr("\n\nЖдём, пока хост начнёт новую смену...")
+	hud_panel_text.text = txt + _wallet_line(w) + tr("\n\nЖдём, пока хост начнёт новую смену... Или ляг на раскладушку — наступит утро.")
 	hud_panel.visible = true
-	end_buttons.visible = false
+	end_buttons.visible = true
+	for b in end_buttons.get_children():
+		b.visible = b.text == tr("Остаться на вечер")
+
+
+remote func net_sleep() -> void:
+	if Net.is_host and shift_over and not chaos_over:
+		_flash(tr("Напарник лёг спать — наступает утро."), 1.5)
+		_open_shop()
 
 
 # --- запросы от гостей к хосту
@@ -6008,6 +6149,35 @@ func _lowtest() -> void:
 	get_tree().quit()
 
 
+func _hatchtest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.0), "timeout")
+	player.global_transform.origin = Vector3(6.35, 0.05, -1.5)
+	player.rotation.y = PI
+	player.cam.rotation.x = -0.1
+	Input.action_press("move_forward")
+	yield(get_tree().create_timer(2.5), "timeout")
+	Input.action_release("move_forward")
+	print("hatch closed-phase walk z=", player.global_transform.origin.z)
+	player.rotation.y = 0.0
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/hatch_hall.png")
+	player.global_transform.origin = Vector3(0, 0.05, 3.5)
+	player.rotation.y = 0.0
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/hatch_from_hall.png")
+	_begin_shift()
+	yield(get_tree().create_timer(0.5), "timeout")
+	print("after open z=", player.global_transform.origin.z)
+	player.global_transform.origin = Vector3(6.35, 0.05, -1.5)
+	player.rotation.y = PI
+	Input.action_press("move_forward")
+	yield(get_tree().create_timer(2.0), "timeout")
+	Input.action_release("move_forward")
+	print("hatch open-phase walk z=", player.global_transform.origin.z)
+	get_tree().quit()
+
+
 # смена по часам и очередь: ускоряем время, никого не обслуживаем
 func _queuetest() -> void:
 	var dir := OS.get_environment("SHOT_DIR")
@@ -6445,7 +6615,7 @@ func hardcore_on() -> bool:
 
 
 func _hardcore_check() -> void:
-	if not hardcore_on() or shift_over:
+	if not hardcore_on() or shift_over or Game.is_tut():
 		return
 	_refresh_hud()
 	if failed == 2:
@@ -6684,3 +6854,233 @@ func _story_test() -> void:
 		_save(dir + "/story_%d.png" % d)
 		story.close()
 	get_tree().quit()
+
+
+# вечер после смены: гуляем, ложимся на раскладушку — утро
+func _eveningtest() -> void:
+	yield(get_tree().create_timer(1.0), "timeout")
+	if Engine.has_meta("evtest"):
+		print("after sleep day=", Game.day, " phase=", Game.phase, " open=", is_open)
+		get_tree().quit()
+		return
+	Engine.set_meta("evtest", 1)
+	if not is_open:
+		_begin_shift()
+		yield(get_tree().create_timer(0.5), "timeout")
+	var d0: int = Game.day
+	_end_shift()
+	yield(get_tree().create_timer(0.5), "timeout")
+	_stay_evening()
+	print("evening=", evening, " hatch_layer=", hatch_wall.collision_layer)
+	player.global_transform.origin = Vector3(6.35, 0.05, -1.5)
+	player.rotation.y = PI
+	Input.action_press("move_forward")
+	yield(get_tree().create_timer(2.5), "timeout")
+	Input.action_release("move_forward")
+	print("evening walk z=", player.global_transform.origin.z, " day0=", d0)
+	_sleep(null)
+
+
+# смена 0: обучение от таблички до мошенника, потом — смена 1
+func _tuttest() -> void:
+	yield(get_tree().create_timer(1.0), "timeout")
+	if Engine.has_meta("tuttest"):
+		print("after tut day=", Game.day, " tut_done=", Game.tutorial_done, " bank=", Game.bank, " tasks=", Game.tasks.size(), " clock=", clock_mode())
+		get_tree().quit()
+		return
+	Engine.set_meta("tuttest", 1)
+	print("tut start day=", Game.day, " step=", tut_step, " total=", total_customers, " clock=", clock_mode())
+	net_open()
+	Engine.time_scale = 3.0
+	var k := 0
+	var steps := []
+	while not shift_over and k < 120:
+		yield(get_tree().create_timer(1.0), "timeout")
+		k += 1
+		if not tut_step in steps:
+			steps.append(tut_step)
+		for c in waiting():
+			if c.state != "at_counter":
+				continue
+			if c.scammer:
+				print("scammer at slot ", c.slot, " step=", tut_step)
+				var b := Node.new()
+				b.set_meta("slot", c.slot)
+				_press_kick(b)
+				b.free()
+			else:
+				for p in parcels:
+					if is_instance_valid(p) and p.code == c.order and not p.delivered:
+						if tut_step == 0:
+							tut_step = 1
+						if tut_step == 1:
+							tut_step = 2
+						_deliver(p, c, 0)
+						break
+	Engine.time_scale = 1.0
+	print("steps=", steps, " shift_over=", shift_over, " spawned=", spawned, " money=", money, " stats=", stats)
+	print("panel: ", hud_panel_text.text.replace("\n", " | "))
+	print("btn0=", end_buttons.get_child(0).text)
+	_open_shop()
+
+
+# ---------------------------------------------------------------- кооп из игры
+# хост зовёт друзей прямо из своей игры: пункт закрыт, пауза → «Позвать друзей»
+func can_host_coop() -> bool:
+	return not Net.active and Game.mode == "career" and not is_open and not shift_over \
+		and not Game.is_tut() and not Game.tut_replay
+
+
+func _open_coop_host() -> void:
+	if not can_host_coop():
+		_flash(tr("Позвать друзей можно, пока пункт закрыт."), 1.8)
+		return
+	if coop_host_panel == null:
+		_build_coop_host()
+	pause_panel.visible = false
+	coop_host_panel.visible = true
+	coop_host_start.disabled = true
+	coop_host_status.text = tr("Создай лобби Steam или игру по IP. Друзья заходят через «Играть с друзьями» в меню или по приглашению Steam.")
+
+
+func _build_coop_host() -> void:
+	coop_host_panel = PanelContainer.new()
+	coop_host_panel.theme = UiTheme.make()
+	coop_host_panel.rect_position = Vector2(150, 70)
+	coop_host_panel.rect_min_size = Vector2(340, 160)
+	pause_panel.get_parent().add_child(coop_host_panel)
+	var v := VBoxContainer.new()
+	coop_host_panel.add_child(v)
+	var t := Label.new()
+	t.add_font_override("font", font_big)
+	t.align = Label.ALIGN_CENTER
+	t.text = tr("ПОЗВАТЬ ДРУЗЕЙ (до 4 человек)")
+	v.add_child(t)
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGN_CENTER
+	v.add_child(r)
+	if Net.has_steam():
+		_button(r, tr("Создать лобби"), "_coop_host_steam")
+		coop_host_invite = _button(r, tr("Пригласить друга"), "_coop_host_invite")
+		coop_host_invite.disabled = true
+	_button(r, tr("Хост по IP"), "_coop_host_ip")
+	var fs: DynamicFont = font_big.duplicate()
+	fs.size = 11
+	fs.outline_size = 0
+	coop_host_status = Label.new()
+	coop_host_status.add_font_override("font", fs)
+	coop_host_status.autowrap = true
+	coop_host_status.rect_min_size = Vector2(320, 44)
+	v.add_child(coop_host_status)
+	var b := HBoxContainer.new()
+	b.alignment = BoxContainer.ALIGN_CENTER
+	v.add_child(b)
+	coop_host_start = _button(b, tr("Начать вместе"), "_coop_host_go")
+	_button(b, tr("Отмена"), "_coop_host_cancel")
+	Net.connect("status", self, "_on_coop_host_status")
+	Net.connect("peers_changed", self, "_on_coop_host_peers")
+	Net.connect("lobby_ready", self, "_on_coop_host_peers")
+
+
+func _coop_host_steam() -> void:
+	Game.save_game()
+	Net.steam_host()
+
+
+func _coop_host_ip() -> void:
+	Game.save_game()
+	if Net.active:
+		Net.leave()
+	if Net.host():
+		coop_host_start.disabled = false
+
+
+func _coop_host_invite() -> void:
+	Net.invite()
+
+
+func _on_coop_host_status(t: String) -> void:
+	if coop_host_status and coop_host_panel.visible:
+		coop_host_status.text = t + ("\n" + tr("Игроков: %d") % (Net.peers.size() + 1) if Net.active else "")
+
+
+func _on_coop_host_peers() -> void:
+	if coop_host_panel == null or not coop_host_panel.visible:
+		return
+	if coop_host_invite:
+		coop_host_invite.disabled = Net.lobby_id == 0
+	coop_host_start.disabled = not (Net.active and Net.is_host)
+
+
+func _coop_host_go() -> void:
+	if not (Net.active and Net.is_host):
+		return
+	Game.tutorial_done = true
+	Game.save_game()
+	coop_host_panel.visible = false
+	Net.start_shift()  # у всех перезагрузится пункт — закрытый, с нашей раскладкой
+
+
+func _coop_host_cancel() -> void:
+	if Net.active:
+		Net.leave()
+	coop_host_panel.visible = false
+	pause_panel.visible = true
+
+
+# таблица игроков на Tab (только в коопе)
+func _show_players(on: bool) -> void:
+	if players_panel == null:
+		players_panel = PanelContainer.new()
+		players_panel.theme = UiTheme.make()
+		players_panel.rect_position = Vector2(190, 60)
+		players_panel.rect_min_size = Vector2(260, 60)
+		pause_panel.get_parent().add_child(players_panel)
+		players_label = Label.new()
+		players_label.add_font_override("font", font_big)
+		players_panel.add_child(players_label)
+	players_panel.visible = on
+	if not on:
+		return
+	var me: String = Settings.look.get("nick", "")
+	if me == "":
+		me = tr("Игрок")
+	var lines := [tr("ИГРОКИ — смена %d") % Game.day, ""]
+	lines.append("%s  (%s%s)" % [me, tr("хост") if Net.is_host else tr("гость"), ", " + tr("ты")])
+	var n := 1
+	for id in avatars:
+		n += 1
+		var av = avatars[id]
+		var nk: String = str(av.get_meta("nick")) if is_instance_valid(av) and av.has_meta("nick") else tr("Игрок %d") % n
+		if Settings.streamer:
+			nk = tr("Игрок %d") % n
+		lines.append("%s  (%s)" % [nk, tr("хост") if id == 1 else tr("гость")])
+	players_label.text = PoolStringArray(lines).join("\n")
+
+
+# хост зовёт друга из своей игры (пауза → кооп), гость заходит из меню по IP
+func _coophosttest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.0), "timeout")
+	if Engine.has_meta("cht"):
+		yield(get_tree().create_timer(4.0), "timeout")
+		print("HOST in coop scene: active=", Net.active, " peers=", Net.peers, " avatars=", avatars.size(), " open=", is_open)
+		_show_players(true)
+		yield(get_tree().create_timer(0.3), "timeout")
+		print("TABLE: ", players_label.text.replace("\n", " | "))
+		_save(dir + "/coop_tab.png")
+		get_tree().quit()
+		return
+	Engine.set_meta("cht", 1)
+	_set_paused(true)
+	print("pause coop btn visible=", pause_coop_btn.visible)
+	_open_coop_host()
+	_coop_host_ip()
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/coop_host_panel.png")
+	var k := 0
+	while Net.peers.empty() and k < 30:
+		yield(get_tree().create_timer(0.5), "timeout")
+		k += 1
+	print("HOST peers=", Net.peers)
+	_coop_host_go()

@@ -109,10 +109,14 @@ func _ready() -> void:
 		Game.end_chaos(0)  # вышли из хаоса посреди смены: карьеру возвращаем
 	var cont := _button(box, tr("Продолжить"), "_continue")
 	cont.disabled = not Game.has_save()
+	if Game.has_save():
+		cont.hint_tooltip = Game.slot_text(Game.slot)
 	_button(box, tr("Новая игра"), "_new_game")
-	var ch := _button(box, tr("Режим хаоса"), "_chaos")
-	if Game.chaos_best > 0:
-		ch.text = tr("Режим хаоса") + " (" + tr("рекорд") + " %d)" % Game.chaos_best
+	var ld := _button(box, tr("Загрузить"), "_load_menu")
+	var any_save := false
+	for i in range(1, Game.SLOTS + 1):
+		any_save = any_save or Game.has_save(i)
+	ld.disabled = not any_save
 	_button(box, tr("Играть с друзьями"), "_coop")
 	_button(box, tr("Достижения"), "_achievements")
 	_button(box, tr("Настройки"), "_settings")
@@ -171,7 +175,7 @@ func _ready() -> void:
 	fs.size = 9
 	help.add_font_override("font", fs)
 	add_child(help)
-	if not Game.splash_done and not "--menushot" in OS.get_cmdline_args() and not "--settingsshot" in OS.get_cmdline_args() and not "--demoshot" in OS.get_cmdline_args() and not "--coopshot" in OS.get_cmdline_args() and not "--newsshot" in OS.get_cmdline_args():
+	if not Game.splash_done and not "--menushot" in OS.get_cmdline_args() and not "--settingsshot" in OS.get_cmdline_args() and not "--demoshot" in OS.get_cmdline_args() and not "--coopshot" in OS.get_cmdline_args() and not "--newsshot" in OS.get_cmdline_args() and not "--slotshot" in OS.get_cmdline_args():
 		Game.splash_done = true
 		_studio_splash()
 	if Settings.reopen_settings:
@@ -221,6 +225,19 @@ func _ready() -> void:
 	if "--modspanel" in OS.get_cmdline_args():
 		_mods()
 		print("MODLINES orc/ru: ", Mods.lines_for("orc", "ru"), " langs: ", Settings.LANGS, " tampered=", Game.tampered, " bank=", Game.bank, " records_ok=", Game.records_ok())
+	if "--slotshot" in OS.get_cmdline_args():
+		yield(get_tree().create_timer(0.6), "timeout")
+		_new_game()
+		yield(get_tree().create_timer(0.6), "timeout")
+		var imgs := get_viewport().get_texture().get_data()
+		imgs.flip_y()
+		imgs.save_png(OS.get_environment("SHOT_DIR") + "/newgame.png")
+		_load_menu(2)
+		yield(get_tree().create_timer(0.6), "timeout")
+		imgs = get_viewport().get_texture().get_data()
+		imgs.flip_y()
+		imgs.save_png(OS.get_environment("SHOT_DIR") + "/load.png")
+		get_tree().quit()
 	if "--menushot" in OS.get_cmdline_args():
 		yield(get_tree().create_timer(1.0), "timeout")
 		var img := get_viewport().get_texture().get_data()
@@ -420,35 +437,84 @@ func _chaos() -> void:
 var newgame_panel: Control
 
 
+var ng_slot := 1
+var ng_info: Label
+var ng_slot_btns := []
+
+
 func _new_game() -> void:
+	_close_load()
 	if newgame_panel and is_instance_valid(newgame_panel):
 		newgame_panel.queue_free()
+	# по умолчанию — первый пустой слот, иначе текущий
+	ng_slot = Game.slot
+	for i in range(1, Game.SLOTS + 1):
+		if not Game.has_save(i):
+			ng_slot = i
+			break
 	var pc := PanelContainer.new()
 	pc.theme = load("res://scripts/ui_theme.gd").make()
-	pc.rect_position = Vector2(170, 110)
-	pc.rect_min_size = Vector2(300, 120)
+	pc.rect_position = Vector2(150, 70)
+	pc.rect_min_size = Vector2(340, 120)
 	add_child(pc)
 	newgame_panel = pc
 	var v := VBoxContainer.new()
 	pc.add_child(v)
 	var l := Label.new()
-	l.text = tr("НОВАЯ ИГРА") + ("\n" + tr("Старая карьера сотрётся!") if Game.has_save() else "")
+	l.text = tr("НОВАЯ ИГРА")
 	l.align = Label.ALIGN_CENTER
 	l.add_font_override("font", font_big)
 	v.add_child(l)
+	var sr := HBoxContainer.new()
+	sr.alignment = BoxContainer.ALIGN_CENTER
+	v.add_child(sr)
+	var sl := Label.new()
+	sl.text = tr("Слот:") + " "
+	sl.add_font_override("font", font_big)
+	sr.add_child(sl)
+	ng_slot_btns = []
+	for i in range(1, Game.SLOTS + 1):
+		var b := Button.new()
+		b.text = " %d " % i
+		b.toggle_mode = true
+		b.add_font_override("font", font_big)
+		b.connect("pressed", self, "_ng_pick_slot", [i])
+		sr.add_child(b)
+		ng_slot_btns.append(b)
+	ng_info = Label.new()
+	ng_info.align = Label.ALIGN_CENTER
+	var fs: DynamicFont = font_big.duplicate()
+	fs.size = 11
+	ng_info.add_font_override("font", fs)
+	v.add_child(ng_info)
+	_ng_pick_slot(ng_slot)
+	var tb := _button(v, tr("Обучение (смена 0, без сохранения)"), "_start_tutorial")
+	tb.hint_tooltip = tr("Новая карьера и так начинается с обучения. Здесь его можно пройти ещё раз.")
 	_button(v, tr("Обычная карьера"), "_start_normal")
 	var hb := _button(v, tr("ХАРДКОР: 3 злых клиента за смену — уволен"), "_start_hardcore")
 	hb.add_color_override("font_color", Color(1, 0.45, 0.4))
+	var ch := _button(v, tr("Режим хаоса"), "_chaos")
+	if not Game.chaos_unlocked():
+		ch.disabled = true
+		ch.text = tr("Режим хаоса (после прохождения карьеры)")
+	elif Game.chaos_best > 0:
+		ch.text = tr("Режим хаоса") + " (" + tr("рекорд") + " %d)" % Game.chaos_best
 	if Game.hc_best > 0:
 		hb.hint_tooltip = tr("Рекорд: смена %d") % Game.hc_best
-		var rl := Label.new()
-		rl.text = tr("Рекорд хардкора: смена %d") % Game.hc_best
-		rl.align = Label.ALIGN_CENTER
-		rl.add_font_override("font", font_big)
-		rl.modulate = Color(1, 1, 1, 0.7)
-		v.add_child(rl)
 	var back := _button(v, tr("Назад"), "_close_newgame")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func _ng_pick_slot(i: int) -> void:
+	ng_slot = i
+	for k in ng_slot_btns.size():
+		ng_slot_btns[k].pressed = k + 1 == i
+	var t := Game.slot_text(i)
+	if Game.has_save(i):
+		t += "\n" + tr("Эта карьера сотрётся!")
+	if ng_info:
+		ng_info.text = t
+		ng_info.modulate = Color(1, 0.6, 0.5) if Game.has_save(i) else Color(1, 1, 1, 0.8)
 
 
 func _close_newgame() -> void:
@@ -464,13 +530,90 @@ func _start_hardcore() -> void:
 	_begin_new(true)
 
 
+func _start_tutorial() -> void:
+	# повтор обучения: карьера в слоте не трогается
+	Game.new_game()
+	Game.tut_replay = true
+	Game.tutorial_done = false
+	Game.phase = "closed"
+	get_tree().change_scene("res://main.tscn")
+
+
 func _begin_new(hc: bool) -> void:
 	var best := Game.hc_best
+	var cbest := Game.chaos_best
+	Game.set_slot(ng_slot)
+	Game.tut_replay = false
 	Game.new_game(hc)
 	Game.hc_best = best
+	Game.chaos_best = cbest
 	Game.phase = "closed"
 	Game.save_game()
 	get_tree().change_scene("res://main.tscn")
+
+
+# ---------------------------------------------------------------- загрузка: 5 слотов
+var load_panel: Control
+var del_armed := 0
+
+
+func _load_menu(arm := 0) -> void:
+	_close_newgame()
+	_close_load()
+	del_armed = arm
+	var pc := PanelContainer.new()
+	pc.theme = load("res://scripts/ui_theme.gd").make()
+	pc.rect_position = Vector2(130, 80)
+	pc.rect_min_size = Vector2(380, 120)
+	add_child(pc)
+	load_panel = pc
+	var v := VBoxContainer.new()
+	pc.add_child(v)
+	var l := Label.new()
+	l.text = tr("ЗАГРУЗИТЬ")
+	l.align = Label.ALIGN_CENTER
+	l.add_font_override("font", font_big)
+	v.add_child(l)
+	for i in range(1, Game.SLOTS + 1):
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var b := Button.new()
+		b.text = Game.slot_text(i) + ("  ◄" if i == Game.slot and Game.has_save(i) else "")
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.add_font_override("font", font_big)
+		b.disabled = not Game.has_save(i)
+		b.connect("pressed", self, "_load_slot", [i])
+		row.add_child(b)
+		var d := Button.new()
+		d.text = tr("Стереть?") if del_armed == i else " X "
+		d.hint_tooltip = tr("Удалить сохранение (нажми дважды)")
+		d.add_font_override("font", font_big)
+		d.disabled = not Game.has_save(i)
+		d.connect("pressed", self, "_delete_slot", [i])
+		row.add_child(d)
+	var back := _button(v, tr("Назад"), "_close_load")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+func _close_load() -> void:
+	if load_panel and is_instance_valid(load_panel):
+		load_panel.queue_free()
+	load_panel = null
+
+
+func _load_slot(i: int) -> void:
+	Game.set_slot(i)
+	Game.tut_replay = false
+	_continue()
+
+
+func _delete_slot(i: int) -> void:
+	if del_armed != i:
+		_load_menu(i)  # первый клик — «Стереть?», второй — удаляем
+		return
+	Game.delete_slot(i)
+	get_tree().reload_current_scene()
 
 
 func _quit() -> void:
@@ -527,11 +670,6 @@ func _coop() -> void:
 		sl.add_font_override("font", fs)
 		sl.modulate = Color(1, 0.85, 0.4)
 		v.add_child(sl)
-		var sr := HBoxContainer.new()
-		v.add_child(sr)
-		_button(sr, tr("Создать лобби"), "_coop_steam_host")
-		invite_btn = _button(sr, tr("Пригласить друга"), "_coop_invite")
-		invite_btn.disabled = Net.lobby_id == 0
 		friends_box = VBoxContainer.new()
 		v.add_child(friends_box)
 		_refresh_friends()
@@ -549,21 +687,18 @@ func _coop() -> void:
 	ip_edit.add_font_override("font", font_big)
 	row.add_child(ip_edit)
 	_button(row, tr("Подключиться"), "_coop_join")
-	_button(row, tr("Хост по IP"), "_coop_host")
 	coop_status = Label.new()
 	coop_status.add_font_override("font", fs)
 	coop_status.autowrap = true
 	coop_status.rect_min_size = Vector2(380, 30)
 	if Net.has_steam():
-		coop_status.text = tr("Создай лобби и позови друга, или зайди к другу из списка. Друг может нажать «Присоединиться» в друзьях Steam.")
+		coop_status.text = tr("Зайди к другу из списка или прими приглашение в Steam. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт).")
 	else:
-		coop_status.text = tr("Хост делится своим IP. Нужен открытый порт %d (UDP) или общий VPN (Radmin VPN, Hamachi).") % Net.PORT
+		coop_status.text = tr("Введи IP хоста. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт). Нужен открытый порт %d (UDP) или общий VPN.") % Net.PORT
 	v.add_child(coop_status)
 	var br := HBoxContainer.new()
 	br.alignment = BoxContainer.ALIGN_CENTER
 	v.add_child(br)
-	start_btn = _button(br, tr("Начать смену"), "_coop_start")
-	start_btn.disabled = not (Net.active and Net.is_host)
 	_button(br, tr("Назад"), "_coop_back")
 	Net.connect("status", self, "_on_net_status")
 	Net.connect("peers_changed", self, "_on_peers")
@@ -679,7 +814,7 @@ func _studio_splash() -> void:
 func _input(event: InputEvent) -> void:
 	# Esc закрывает открытое окно меню
 	if event.is_action_pressed("ui_cancel"):
-		for p in [mods_panel, news_panel, ach_panel, demo_panel]:
+		for p in [mods_panel, news_panel, ach_panel, demo_panel, newgame_panel, load_panel]:
 			if p and is_instance_valid(p):
 				p.queue_free()
 				get_tree().set_input_as_handled()

@@ -1,12 +1,30 @@
 extends Node
 # Состояние игры между сменами (автозагрузка Game): день, касса, улучшения, сохранение.
 
-const SAVE_PATH := "user://save.json"
-const VERSION := "0.19"
+const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы остаются в нём)
+const SLOTS := 5
+var slot := 1  # текущий слот сохранения 1..5
+var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
+const VERSION := "0.20"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
 var demo_over_pending := false
+
+
+func _ready() -> void:
+	slot = int(clamp(Settings.last_slot, 1, SLOTS))
+
+
+func set_slot(i: int) -> void:
+	slot = int(clamp(i, 1, SLOTS))
+	Settings.last_slot = slot
+	Settings.save_cfg()
+
+
+# смена 0: обучение — без денег, статистики, заданий, событий и магазина
+func is_tut() -> bool:
+	return mode == "career" and day == 0
 
 
 func is_demo() -> bool:
@@ -236,6 +254,8 @@ func buy(id: String) -> bool:
 func customers_total() -> int:
 	if mode == "chaos":
 		return 24
+	if is_tut():
+		return 3  # обучение: два честных клиента и мошенник
 	# с каждым днём клиентов больше, а смена всегда 9:00–21:00 — значит, идут чаще
 	var n := 3 + int(min(day, 25) * 0.8) + 3 * windows()
 	if event == "rush":
@@ -274,7 +294,7 @@ func roll_event() -> void:
 func new_game(p_hardcore := false) -> void:
 	hardcore = p_hardcore
 	tampered = false  # новая карьера — честный лист
-	day = 1
+	day = 0  # смена 0 — обучение
 	bank = 0
 	upgrades = {}
 	seen_kinds = []
@@ -300,17 +320,65 @@ func records_ok() -> bool:
 	return not tampered and not Mods.affects_play()
 
 
-func has_save() -> bool:
-	return File.new().file_exists(SAVE_PATH)
+func save_path(i := 0) -> String:
+	if i <= 0:
+		i = slot
+	return SAVE_PATH if i == 1 else "user://save_%d.json" % i
+
+
+func has_save(i := 0) -> bool:
+	return File.new().file_exists(save_path(i))
+
+
+# короткая сводка слота для меню: {} — пусто
+func slot_info(i: int) -> Dictionary:
+	var f := File.new()
+	if not f.file_exists(save_path(i)) or f.open(save_path(i), File.READ) != OK:
+		return {}
+	var raw := f.get_as_text()
+	f.close()
+	var cut := raw.rfind("\n#")
+	var d = parse_json(raw.substr(0, cut) if cut >= 0 else raw)
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+func slot_text(i: int) -> String:
+	var d := slot_info(i)
+	if d.empty():
+		return tr("Слот %d — пусто") % i
+	var t: String = tr("Слот %d — смена %d, %d монет") % [i, int(d.get("day", 1)), int(d.get("bank", 0))]
+	if int(d.get("day", 1)) == 0:
+		t = tr("Слот %d — обучение") % i
+	if bool(d.get("hardcore", false)):
+		t += ", " + tr("хардкор")
+	if bool(d.get("career_done", false)):
+		t += ", " + tr("пройдена")
+	return t
+
+
+# хаос открывается после полного прохождения карьеры (в любом слоте)
+func chaos_unlocked() -> bool:
+	if career_done or chaos_best > 0:
+		return true
+	for i in range(1, SLOTS + 1):
+		if bool(slot_info(i).get("career_done", false)):
+			return true
+	return false
+
+
+func delete_slot(i: int) -> void:
+	var d := Directory.new()
+	if d.file_exists(save_path(i)):
+		d.remove(save_path(i))
 
 
 func save_game() -> void:
 	if Net.active and not Net.is_host:
 		return  # в гостях у хоста свой сейв не трогаем
-	if mode == "chaos":
-		return  # хаос не трогает карьеру
+	if mode == "chaos" or tut_replay:
+		return  # хаос и повтор обучения не трогают карьеру
 	var f := File.new()
-	if f.open(SAVE_PATH, File.WRITE) != OK:
+	if f.open(save_path(), File.WRITE) != OK:
 		return
 	var txt := to_json({"day": day, "bank": bank, "upgrades": upgrades,
 		"seen_kinds": seen_kinds, "tutorial_done": tutorial_done, "rep": rep, "tokens": tokens, "token_parts": token_parts,
@@ -325,7 +393,7 @@ func save_game() -> void:
 
 func load_game() -> bool:
 	var f := File.new()
-	if not f.file_exists(SAVE_PATH) or f.open(SAVE_PATH, File.READ) != OK:
+	if not f.file_exists(save_path()) or f.open(save_path(), File.READ) != OK:
 		return false
 	var raw := f.get_as_text()
 	f.close()

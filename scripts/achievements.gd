@@ -106,6 +106,8 @@ func count(key: String) -> int:
 
 # счётчик + проверка порогов
 func add(key: String, n := 1) -> void:
+	if Game.is_tut():
+		return  # в обучении достижения не считаем
 	counts[key] = count(key) + n
 	for g in GOALS.get(key, []):
 		if counts[key] >= g[0]:
@@ -114,7 +116,7 @@ func add(key: String, n := 1) -> void:
 
 
 func unlock(id: String) -> void:
-	if got.has(id) or info(id).empty():
+	if got.has(id) or info(id).empty() or Game.is_tut():
 		return
 	if not Game.records_ok():
 		return  # моды со скриптами/паки или правка сейва: достижения не даём

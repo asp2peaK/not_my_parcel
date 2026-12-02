@@ -85,8 +85,13 @@ func _input(event: InputEvent) -> void:
 		get_tree().set_input_as_handled()
 
 
+func _locked() -> bool:
+	var m = get_parent()
+	return m.get("shift_over") and not m.get("evening")
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if get_parent().get("shift_over"):
+	if _locked():
 		return
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var inv := -1.0 if curse == "invert" else 1.0
@@ -341,7 +346,7 @@ func place_spot(p):
 
 
 func _physics_process(delta: float) -> void:
-	if not get_parent().get("shift_over"):
+	if not _locked():
 		_pad_look(delta)
 	velocity.y -= 9.8 * delta
 	var inp := Vector2(

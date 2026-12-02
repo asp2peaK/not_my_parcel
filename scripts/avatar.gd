@@ -80,6 +80,7 @@ func set_look(l: Dictionary) -> void:
 	var nick: String = l.get("nick", "")
 	if nick != "":
 		bubble_text = nick
+		set_meta("nick", nick)
 
 
 # напарник нажал кнопку / рычаг / табличку: рука вперёд
