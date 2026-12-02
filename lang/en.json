@@ -802,5 +802,22 @@
  "Копировать": "Copy",
  "Скопировать все правки посадки (файл fit_user.json в папке сохранений)": "Copy all fit tweaks (file fit_user.json in the save folder)",
  "Скопировано: пришли это разработчику": "Copied: send it to the developer",
- "нет вещи": "no item"
+ "нет вещи": "no item",
+ "тариф гильдии": "guild rate",
+ "До следующего жетона: %d/%d заданий": "Next token: %d/%d tasks",
+ "По порядку": "Default",
+ "По алфавиту": "A–Z",
+ "По цене": "By price",
+ "Скрыть купленное": "Hide bought",
+ "куплено": "bought",
+ "%s (куплено)\n%s": "%s (bought)\n%s",
+ "21:00 — двери закрыты. Обслужи тех, кто уже пришёл.": "21:00 — doors closed. Serve everyone who is already inside.",
+ "%d    Смена %d    Реп. %d    Выдано: %d    %s": "%d    Shift %d    Rep. %d    Served: %d    %s",
+ "Очередь: %d": "Queue: %d",
+ "В очереди...": "In line...",
+ "Неплохо... А теперь мои приспешники! Обслужи их всех!": "Not bad... Now my minions! Serve them all!",
+ "ФАЗА 2: приспешники Почтмейстера! Обслужи всех, пока не разозлились": "PHASE 2: the Postmaster's minions! Serve them all before they get angry",
+ "ФИНАЛ. %s — и быстро, пока склад не разлетелся!": "FINALE. %s — and fast, before the storeroom flies apart!",
+ "ФАЗА 3: Почтмейстер проклял склад! Последние посылки — на время": "PHASE 3: the Postmaster cursed the storeroom! Last parcels against the clock",
+ "ЗАДАНИЯ ДНЯ справа сверху. За каждое — монеты, за каждые два — жетон. Жетоны тратятся на декор.": "DAILY TASKS are at the top right. Each gives coins, every two give a token. Tokens buy decor."
 }

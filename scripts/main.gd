@@ -84,6 +84,14 @@ var money := 0
 var served := 0
 var failed := 0
 var spawned := 0
+# v0.19: смена идёт по часам 9:00–21:00 (в карьере). Клиенты приходят по расписанию и встают в очередь
+const SHIFT_SEC := 360.0  # реальных секунд на смену: 30 с на игровой час
+const QUEUE_MAX := 5
+var shift_t := 0.0
+var next_spawn := 0.0
+var spawn_gap := 30.0
+var queue := []  # клиенты в очереди у окна (по порядку)
+var queue_n := 0  # длина очереди для HUD (у гостя приходит от хоста)
 var customers := []
 var total_customers := 8
 var shift_over := false
@@ -159,6 +167,10 @@ var hud_tasks: Label
 var hud_panel_side: Label
 var boss = null
 var boss_left := 0
+var boss_phase := 0  # 1 — первая посылка, 2 — приспешники, 3 — финальные посылки на время
+var minions_left := 0
+var minion_mode := false
+const MINION_KINDS := ["skeleton", "ghost", "vampire", "werewolf", "thief"]
 var safe_code := [0, 0, 0]
 var safe_digits := []  # Sprite3D колёсиков
 var safe_door: Spatial
@@ -179,6 +191,8 @@ var sign_spr: Sprite3D
 var structural_bought := false
 var deliveries := 0
 var pile := []
+var shop_sort := "def"  # def / name / price
+var shop_hide_bought := false
 var shop_tab := "up"
 
 
@@ -356,6 +370,10 @@ func _ready() -> void:
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
 		_lowtest()
+	if "--shotqueue" in OS.get_cmdline_args():
+		_queuetest()
+	if "--shotshop" in OS.get_cmdline_args():
+		_shoptest()
 	if "--shotfit" in OS.get_cmdline_args():
 		_fittest()
 	if "--shotfix" in OS.get_cmdline_args():
@@ -1312,6 +1330,94 @@ func _portal_wave(n: int) -> void:
 
 
 # ---------------------------------------------------------------- customers
+func clock_mode() -> bool:
+	return Game.mode == "career"
+
+
+# игровые часы: 9:00 в начале смены, 21:00 — закрытие дверей
+func clock_text() -> String:
+	var m := int(9 * 60 + 12 * 60 * min(1.0, shift_t / SHIFT_SEC))
+	return "%02d:%02d" % [m / 60, (m % 60) / 10 * 10]
+
+
+func _update_clock(delta: float) -> void:
+	if not clock_mode() or not is_open or shift_over or net_client():
+		return
+	var was_open := shift_t < SHIFT_SEC
+	shift_t += delta
+	var hour_before := int((shift_t - delta) / (SHIFT_SEC / 12.0))
+	if int(shift_t / (SHIFT_SEC / 12.0)) != hour_before:
+		_refresh_hud()
+	if shift_t < SHIFT_SEC:
+		if spawned < total_customers and shift_t >= next_spawn:
+			if _spawn_customer():
+				# расписание на всю смену: последний приходит к ~20:45, а не раньше
+				next_spawn = max(shift_t + 3.0, 2.5 + spawned * spawn_gap + rand_range(-0.25, 0.25) * spawn_gap)
+			else:
+				next_spawn = shift_t + 2.0
+	elif was_open:
+		# 21:00: двери закрываются, ждём тех, кто уже внутри
+		if Game.is_boss_day() and boss == null:
+			total_customers = spawned + 1
+			_spawn_customer()
+		if boss_phase != 2:
+			total_customers = spawned
+		_flash(tr("21:00 — двери закрыты. Обслужи тех, кто уже пришёл."), 3.0)
+		_refresh_hud()
+		if customers.empty():
+			_end_shift()
+
+
+func _at_window() -> int:
+	var n := 0
+	for c in customers:
+		if is_instance_valid(c) and not c.state in ["queued", "aside"]:
+			n += 1
+	return n
+
+
+func _queue_pos(i: int) -> Vector3:
+	var mid: float = SLOTS[OPEN_SLOTS[Game.windows() - 1][0]] if Game.windows() == 1 else 0.0
+	if i < 3:
+		return Vector3(mid + 1.3, 0, 1.9 + i * 0.8)
+	return Vector3(mid + 1.3 + 0.85 * (i - 2), 0, 3.5)
+
+
+func _restack_queue() -> void:
+	for i in queue.size():
+		var c = queue[i]
+		if is_instance_valid(c) and c.state == "queued":
+			c.walk_to(_queue_pos(i), "_in_queue")
+
+
+# освободилось окно: первый из очереди идёт к нему
+func _promote_queue() -> void:
+	for c in queue.duplicate():
+		if not is_instance_valid(c) or c.state != "queued":
+			queue.erase(c)
+	while not queue.empty():
+		var slot := _free_slot()
+		if slot < 0:
+			break
+		var c = queue.pop_front()
+		var target := Vector3(SLOTS[slot] + rand_range(-0.4, 0.4), 0, 0.9)
+		c.set_meta("target", target)
+		c.go_to_slot(slot, target)
+		if Net.active:
+			rpc("net_customer_move", c.net_id, slot, target)
+	_restack_queue()
+
+
+remote func net_customer_move(id: int, slot: int, target: Vector3) -> void:
+	for c in customers:
+		if is_instance_valid(c) and c.net_id == id:
+			if c.state == "queued":
+				c.go_to_slot(slot, target)
+			else:
+				c.slot = slot
+				c.walk_to(target, "arrive")
+
+
 func _spawn_customer_later(sec: float) -> void:
 	yield(get_tree().create_timer(sec, false), "timeout")
 	_spawn_customer()
@@ -1320,7 +1426,8 @@ func _spawn_customer_later(sec: float) -> void:
 func _free_slot() -> int:
 	var used := []
 	for c in customers:
-		used.append(c.slot)
+		if not c.state in ["queued", "aside"]:
+			used.append(c.slot)
 	var free := []
 	for i in OPEN_SLOTS[Game.windows() - 1]:
 		if not i in used:
@@ -1330,9 +1437,14 @@ func _free_slot() -> int:
 	return pick(free)
 
 
-func _spawn_customer() -> void:
-	if shift_over or spawned >= total_customers or customers.size() >= Game.max_at_once():
-		return
+func _spawn_customer() -> bool:
+	if shift_over or spawned >= total_customers:
+		return false
+	var to_queue := false
+	if _at_window() >= Game.max_at_once():
+		if not clock_mode() or queue.size() >= QUEUE_MAX:
+			return false
+		to_queue = true
 	var ordered := []
 	for c in customers:
 		ordered.append(c.order)
@@ -1344,7 +1456,9 @@ func _spawn_customer() -> void:
 		avail.erase(maga_parcel)
 	var slot := _free_slot()
 	if slot < 0:
-		return
+		if not clock_mode() or queue.size() >= QUEUE_MAX:
+			return false
+		to_queue = true
 	var maga_now: bool = maga_pending and maga_c == null and maga_parcel and is_instance_valid(maga_parcel)
 	if maga_now:
 		avail = [maga_parcel]
@@ -1353,12 +1467,14 @@ func _spawn_customer() -> void:
 			# посылки кончились: смена закончится
 			total_customers = spawned
 			_end_shift()
-		else:
+		elif not clock_mode():
 			_spawn_customer_later(2.0)
-		return
+		return false
 	spawned += 1
 	var kind: String = _pick_kind()
-	var is_boss: bool = Game.is_boss_day() and boss == null and spawned >= total_customers
+	if minion_mode:
+		kind = pick(MINION_KINDS)
+	var is_boss: bool = Game.is_boss_day() and boss == null and spawned >= total_customers and not minion_mode
 	if "--boss" in OS.get_cmdline_args() and spawned == 1:
 		is_boss = true
 	if is_boss:
@@ -1435,6 +1551,7 @@ func _spawn_customer() -> void:
 	if is_boss:
 		boss = c
 		boss_left = 3
+		boss_phase = 1
 		c.scale = Vector3.ONE * (1.15 if boss_art else 1.3)
 		if not boss_art:
 			c.sprite.modulate = Color(0.45, 0.28, 0.6)  # пока нет своего спрайта: тёмный король
@@ -1452,18 +1569,25 @@ func _spawn_customer() -> void:
 	c.connect("left", self, "_on_customer_left", [c])
 	c.connect("arrived", self, "_on_customer_arrived", [c])
 	c.connect("escaped", self, "_on_thief_escaped", [c])
-	var target := Vector3(SLOTS[slot] + rand_range(-0.4, 0.4), 0, 0.9)
+	var target := Vector3(SLOTS[max(slot, 0)] + rand_range(-0.4, 0.4), 0, 0.9)
+	if to_queue:
+		c.slot = -1
+		target = _queue_pos(queue.size())
+		queue.append(c)
 	c.set_meta("target", target)
 	returns.maybe_mark(c, kind)
 	rare.on_spawn(c)
-	c.walk_to(target, "arrive")
+	if to_queue:
+		c.queue_at(target)
+	else:
+		c.walk_to(target, "arrive")
 	c.net_id = spawned
 	Mods.emit_signal("customer_spawned", self, c)
 	if Net.active:
-		rpc("net_customer", c.net_id, kind, p.code, line, slot, pat, target, c.scammer, c.fake, c.receipt_code)
+		rpc("net_customer", c.net_id, kind, p.code, line, c.slot, pat, target, c.scammer, c.fake, c.receipt_code)
 	_refresh_hud()
-	# следующий подтянется сам, если есть свободное место
-	if customers.size() < Game.max_at_once():
+	# следующий подтянется сам, если есть свободное место (по часам — по расписанию)
+	if not clock_mode() and customers.size() < Game.max_at_once():
 		if Game.event == "rush":
 			_spawn_customer_later(rand_range(2.0, 4.0))
 		else:
@@ -1472,6 +1596,7 @@ func _spawn_customer() -> void:
 	if not wave2_done and spawned >= total_customers / 2:
 		wave2_done = true
 		_portal_wave_later(3.0, incoming.size())
+	return true
 
 
 func _char_frames(kind: String) -> Dictionary:
@@ -1512,13 +1637,18 @@ func _on_customer_left(happy: bool, c) -> void:
 
 func _customer_gone(c) -> void:
 	customers.erase(c)
+	_on_minion_gone(c)
+	if c in queue:
+		queue.erase(c)
+	if clock_mode():
+		_promote_queue()
 	_refresh_hud()
-	if spawned >= total_customers:
+	if spawned >= total_customers and (not clock_mode() or shift_t >= SHIFT_SEC):
 		if customers.empty():
 			yield(get_tree().create_timer(2.0, false), "timeout")
 			if customers.empty():
 				_end_shift()
-	else:
+	elif not clock_mode():
 		_spawn_customer_later(rand_range(2.0, 4.0))
 
 
@@ -1983,6 +2113,9 @@ func _deliver(p, c, penalty: int) -> void:
 	if abs(pm - 1.0) > 0.02:
 		earned = int(round(earned * pm))
 		extra += "  (" + tr("репутация") + " x%.2f)" % pm
+	if Game.pay_rate() < 1.0:
+		earned = int(round(earned * Game.pay_rate()))
+		extra += "  (" + tr("тариф гильдии") + " x%.2f)" % Game.pay_rate()
 	var broken := ""
 	if p.box_type == "fragile" and p.cracks > 0:
 		broken = tr("Оно же РАЗБИТО!")
@@ -2024,6 +2157,10 @@ func _deliver(p, c, penalty: int) -> void:
 	stats["streak"] = int(max(stats.get("streak", 0), streak))
 	if c == boss:
 		boss_left -= 1
+		if boss_phase == 1:
+			_boss_phase2(c)
+			_refresh_hud()
+			return
 		if boss_left > 0:
 			_boss_next(c)
 			_refresh_hud()
@@ -2087,11 +2224,14 @@ func _end_shift() -> void:
 				if ok:
 					done_n += 1
 				side.append(Career.task_text(id, stats, served, ok))
+		var got_tokens: int = Game.add_task_tokens(done_n)
+		if not Game.tasks.empty():
 			if done_n > 0:
-				side.append(tr("Награда: +%d жетон., +%d монет") % [done_n, done_n * Career.TASK_COINS])
+				side.append(tr("Награда: +%d жетон., +%d монет") % [got_tokens, done_n * Career.TASK_COINS])
+				if Game.token_parts > 0:
+					side.append(tr("До следующего жетона: %d/%d заданий") % [Game.token_parts, Game.TOKEN_PARTS])
 			side.append("")
 		money += done_n * Career.TASK_COINS
-		Game.tokens += done_n
 		# книга жалоб
 		var revs := Career.reviews(stats, failed, served)
 		Game.last_reviews = []
@@ -2108,7 +2248,7 @@ func _end_shift() -> void:
 		var drep: int = {3: 6, 2: 1, 1: -5}[stars] + rv
 		var rep_before := Game.rep
 		var closed := Game.add_rep(drep)
-		var beaten: bool = Game.is_boss_day() and boss != null and boss_left <= 0
+		var beaten: bool = Game.is_boss_day() and boss != null and boss_left <= 0 and boss_phase == 3
 		if beaten:
 			Ach.unlock("ACH_BOSS")
 		if failed == 0 and served >= 5:
@@ -2549,6 +2689,7 @@ func _refresh_shop() -> void:
 	UiTheme.tab_style(t1, shop_tab == "up")
 	UiTheme.tab_style(t2, shop_tab == "decor")
 	UiTheme.banner(title)
+	_shop_sort_row()
 	if shop_tab == "decor":
 		_refresh_decor_shop()
 		return
@@ -2556,20 +2697,20 @@ func _refresh_shop() -> void:
 	grid.columns = 1  # в одну колонку: названия и цены влезают целиком
 	# улучшений много: список прокручивается (колесо, стик, перетаскивание)
 	var sc := ScrollContainer.new()
-	sc.rect_min_size = Vector2(530, 214)
+	sc.rect_min_size = Vector2(530, 186)
 	sc.scroll_horizontal_enabled = false
 	shop_box.add_child(sc)
 	sc.add_child(grid)
 	var fsm: DynamicFont = font_big.duplicate()
 	fsm.size = 10
-	for id in Game.ORDER:
+	for id in _shop_sorted(Game.ORDER, false):
 		var u: Array = Game.UPGRADES[id]
 		var lv := Game.bought(id)
 		var pr := Game.price(id)
 		var why: String = Game.blocked(id)
 		var txt: String
 		if pr < 0:
-			txt = tr("%s (макс.)\n%s") % [tr(u[0]), tr(u[1])]
+			txt = tr("%s (куплено)\n%s") % [tr(u[0]), tr(u[1])]
 		elif why != "":
 			txt = tr("%s  ур.%d/%d  %d мон.\n(%s)") % [tr(u[0]), lv, u[2], pr, why]
 		else:
@@ -2584,6 +2725,80 @@ func _refresh_shop() -> void:
 		b.disabled = pr < 0 or Game.bank < pr or why != ""
 		b.align = Button.ALIGN_LEFT
 	_shop_bottom()
+
+
+# сортировка магазина и галочка «скрыть купленное»
+func _shop_sort_row() -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGN_CENTER
+	shop_box.add_child(row)
+	for m in [["def", tr("По порядку")], ["name", tr("По алфавиту")], ["price", tr("По цене")]]:
+		var b := _button(row, m[1], "_shop_set_sort", [m[0]])
+		b.disabled = shop_sort == m[0]
+		UiTheme.tab_style(b, shop_sort == m[0])
+	var cb := CheckBox.new()
+	cb.text = tr("Скрыть купленное")
+	cb.pressed = shop_hide_bought
+	cb.add_font_override("font", font_big)
+	cb.connect("toggled", self, "_shop_set_hide")
+	row.add_child(cb)
+
+
+func _shop_set_sort(m: String) -> void:
+	shop_sort = m
+	_refresh_shop()
+
+
+func _shop_set_hide(on: bool) -> void:
+	shop_hide_bought = on
+	_refresh_shop()
+
+
+func _shop_bought(id: String, is_decor: bool) -> bool:
+	return Game.decor.has(id) if is_decor else Game.price(id) < 0
+
+
+func _shop_cost(id: String, is_decor: bool) -> int:
+	if is_decor:
+		var dc: Array = Game.decor_cost(id)
+		return dc[0] + dc[1] * 100  # жетон считаем как 100 монет, чтобы декор за жетоны шёл после дешёвого
+	return Game.price(id)
+
+
+func _shop_name(id: String, is_decor: bool) -> String:
+	return tr(Career.DECOR[id][0] if is_decor else Game.UPGRADES[id][0]).to_lower()
+
+
+func _shop_sorted(ids: Array, is_decor: bool) -> Array:
+	var out := []
+	for id in ids:
+		if shop_hide_bought and _shop_bought(id, is_decor):
+			continue
+		out.append(id)
+	if shop_sort == "def":
+		return out
+	# простая сортировка вставками: элементов мало, а sort_custom с параметрами в Godot 3 неудобен
+	for i in range(1, out.size()):
+		var j := i
+		while j > 0 and _shop_less(out[j], out[j - 1], is_decor):
+			var t = out[j]
+			out[j] = out[j - 1]
+			out[j - 1] = t
+			j -= 1
+	return out
+
+
+func _shop_less(a: String, b: String, is_decor: bool) -> bool:
+	var ba := _shop_bought(a, is_decor)
+	var bb := _shop_bought(b, is_decor)
+	if ba != bb:
+		return bb  # купленное — в конец
+	if shop_sort == "price":
+		var ca := _shop_cost(a, is_decor)
+		var cb := _shop_cost(b, is_decor)
+		if ca != cb:
+			return ca < cb
+	return _shop_name(a, is_decor) < _shop_name(b, is_decor)
 
 
 func _shop_bottom() -> void:
@@ -2603,28 +2818,29 @@ func _refresh_decor_shop() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 1  # в одну колонку: названия и цены влезают целиком
 	var sc := ScrollContainer.new()
-	sc.rect_min_size = Vector2(530, 214)
+	sc.rect_min_size = Vector2(530, 186)
 	sc.scroll_horizontal_enabled = false
 	shop_box.add_child(sc)
 	sc.add_child(grid)
 	var fsm: DynamicFont = font_big.duplicate()
 	fsm.size = 10
-	for id in Career.DECOR_ORDER:
+	for id in _shop_sorted(Career.DECOR_ORDER, true):
 		if not Career.decor_available(id):
 			continue
 		var d: Array = Career.DECOR[id]
-		var cost: String = (tr("%d мон.") % d[2]) if d[2] > 0 else (tr("%d жет.") % d[3])
+		var dc: Array = Game.decor_cost(id)
+		var cost: String = (tr("%d мон.") % dc[0]) if dc[0] > 0 else (tr("%d жет.") % dc[1])
 		var txt: String
 		var can := true
 		if Game.decor.has(id):
-			txt = "%s (%s)\n%s" % [tr(d[0]), tr("есть"), tr(d[1])]
+			txt = "%s (%s)\n%s" % [tr(d[0]), tr("куплено"), tr(d[1])]
 			can = false
 		elif d[4] != "" and not Game.decor.has(d[4]):
 			txt = "%s  %s\n(%s)" % [tr(d[0]), cost, tr("сначала проигрыватель")]
 			can = false
 		else:
 			txt = "%s  %s\n%s" % [tr(d[0]), cost, tr(d[1])]
-			can = Game.bank >= d[2] and Game.tokens >= d[3]
+			can = Game.bank >= dc[0] and Game.tokens >= dc[1]
 		var b := _button(grid, txt, "_buy_decor", [id])
 		b.add_font_override("font", fsm)
 		b.rect_min_size = Vector2(516, 34)
@@ -2638,11 +2854,11 @@ func _refresh_decor_shop() -> void:
 
 
 func _buy_decor(id: String) -> void:
-	var d: Array = Career.DECOR[id]
-	if Game.decor.has(id) or Game.bank < d[2] or Game.tokens < d[3]:
+	var dc: Array = Game.decor_cost(id)
+	if Game.decor.has(id) or Game.bank < dc[0] or Game.tokens < dc[1]:
 		return
-	Game.bank -= d[2]
-	Game.tokens -= d[3]
+	Game.bank -= dc[0]
+	Game.tokens -= dc[1]
 	Game.decor[id] = true
 	if Game.decor.size() >= 5:
 		Ach.unlock("ACH_DECOR_5")
@@ -2852,6 +3068,7 @@ func _process(_delta: float) -> void:
 		golem_rest -= _delta
 		if golem_rest <= 0.0 and golem and is_open:
 			golem.say(tr("Голем снова на посту!"), Color(1, 0.8, 0.4), 2.0)
+	_update_clock(_delta)
 	_update_tips(_delta)
 	_update_decor(_delta)
 	_update_tutorial()
@@ -2972,6 +3189,12 @@ func _refresh_hud() -> void:
 		hud_stats.text = tr("%d    ХАОС    Выдано: %d    Клиент %d/%d") % [money, served, spawned, total_customers]
 	else:
 		hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    Клиент %d/%d") % [Game.bank + money, Game.day, Game.rep, served, spawned, total_customers]
+		if clock_mode():
+			hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    %s") % [Game.bank + money, Game.day, Game.rep, served, clock_text()]
+			if not net_client():
+				queue_n = queue.size()
+			if queue_n > 0:
+				hud_stats.text += "    " + tr("Очередь: %d") % queue_n
 		if hardcore_on():
 			var marks := ""
 			for k in 3:
@@ -3043,7 +3266,12 @@ func _begin_shift() -> void:
 	if Game.mode == "career" and Game.tutorial_done and not Game.tasks.empty():
 		_tip_later("tasks", 7.0)
 	if not net_client():
-		_spawn_customer_later(2.5)
+		if clock_mode():
+			shift_t = 0.0
+			next_spawn = 2.5
+			spawn_gap = (SHIFT_SEC * 0.94 - 2.5) / max(1, total_customers - 1)
+		else:
+			_spawn_customer_later(2.5)
 		_portal_wave_later(6.0, int(ceil(incoming.size() / 2.0)))
 
 
@@ -3237,7 +3465,7 @@ func _ring_desk(b) -> void:
 					_flash(tr("Пи?.. Мышка прячется, пока пункт открыт. Позвони так, когда закроешь."), 3.0)
 	if not is_open or shift_over or net_client():
 		return
-	if customers.size() < Game.max_at_once() and spawned < total_customers:
+	if not clock_mode() and customers.size() < Game.max_at_once() and spawned < total_customers:
 		_spawn_customer()
 
 
@@ -3896,6 +4124,97 @@ func _play_music() -> void:
 		Sfx.play_music(Game.record)
 	else:
 		Sfx.play_music(Game.district()["music"])
+
+
+# фаза 2: Почтмейстер отходит в сторону и зовёт приспешников — успей обслужить всех
+func _boss_phase2(c) -> void:
+	boss_phase = 2
+	_drop_receipt(c)
+	c.state = "aside"
+	c.slot = -1
+	c.walk_to(Vector3(-4.6, 0, 2.4), "_in_queue")
+	c._say(tr("Неплохо... А теперь мои приспешники! Обслужи их всех!"), Color(0.85, 0.6, 1.0), 4.0)
+	if Net.active:
+		rpc("net_customer_move", c.net_id, -1, Vector3(-4.6, 0, 2.4))
+	_flash(tr("ФАЗА 2: приспешники Почтмейстера! Обслужи всех, пока не разозлились"), 3.5)
+	Sfx.play("doorbell", 0.0, 0.0)
+	var n := 3 + Game.windows()
+	minions_left = n
+	total_customers += n
+	_promote_queue()
+	for k in n:
+		_minion_later(1.0 + k * 2.2)
+
+
+func _minion_later(sec: float) -> void:
+	yield(get_tree().create_timer(sec, false), "timeout")
+	if shift_over:
+		return
+	minion_mode = true
+	var ok := _spawn_customer()
+	minion_mode = false
+	if ok:
+		customers.back().set_meta("minion", true)
+	else:
+		# нет места в очереди или посылок: пробуем ещё раз, а без посылок — приспешником меньше
+		if _boss_avail().empty():
+			minions_left -= 1
+			total_customers -= 1
+			_boss_check_minions()
+		else:
+			_minion_later(2.0)
+
+
+func _boss_avail() -> Array:
+	var ordered := []
+	for w in customers:
+		ordered.append(w.order)
+	var avail := []
+	for p in parcels:
+		if is_instance_valid(p) and not p.delivered and not p.stolen and not p.code in ordered:
+			avail.append(p)
+	return avail
+
+
+func _on_minion_gone(c) -> void:
+	if boss_phase == 2 and c.has_meta("minion"):
+		minions_left -= 1
+		_boss_check_minions()
+
+
+# все приспешники ушли: фаза 3 — две посылки на время, склад проклят
+func _boss_check_minions() -> void:
+	if boss_phase != 2 or minions_left > 0 or boss == null or not is_instance_valid(boss):
+		return
+	boss_phase = 3
+	var c = boss
+	var avail := _boss_avail()
+	if avail.empty():
+		boss_left = 0
+		c.leave_with(tr("Хм. Посылок больше нет? Ладно... ты победил."), true)
+		return
+	var p = pick(avail)
+	c.order = p.code
+	c.receipt_code = p.code
+	c.max_patience *= 0.6
+	c.patience = c.max_patience
+	c.line = tr("ФИНАЛ. %s — и быстро, пока склад не разлетелся!") % disp(p.code)
+	c._say(c.line, Color(0.85, 0.6, 1.0), 4.0)
+	_flash(tr("ФАЗА 3: Почтмейстер проклял склад! Последние посылки — на время"), 3.5)
+	Sfx.play("boom", 0.0, -8.0)
+	# проклятие: часть посылок начинает прыгать
+	var cand := []
+	for q in parcels:
+		if is_instance_valid(q) and not q.delivered and not q.held and q != p and not q.cursed:
+			cand.append(q)
+	cand.shuffle()
+	for k in int(min(4, cand.size())):
+		cand[k].cursed = true
+		cand[k].can_sleep = false
+		cand[k].sleeping = false
+	c.state = "queued"
+	queue.push_front(c)
+	_promote_queue()
 
 
 func _boss_next(c) -> void:
@@ -4785,7 +5104,7 @@ func _net_tick(delta: float) -> void:
 			for p in parcels:
 				if is_instance_valid(p) and not p.delivered:
 					alive.append(p.code)
-			rpc("net_state", alive, money, served, spawned, total_customers)
+			rpc("net_state", alive, money, served, spawned, total_customers, shift_t, queue.size())
 		# коробки в руках у других игроков
 		for id in remote_hold:
 			var av = avatars.get(id)
@@ -4856,7 +5175,12 @@ remote func net_parcels(arr: Array) -> void:
 			p.set_meta("net_to", Transform(Basis(e[2]), e[1]))
 
 
-remote func net_state(alive: Array, m: int, sv: int, sp: int, tot: int) -> void:
+remote func net_state(alive: Array, m: int, sv: int, sp: int, tot: int, st := 0.0, qn := 0) -> void:
+	var hour_changed := int(st / (SHIFT_SEC / 12.0)) != int(shift_t / (SHIFT_SEC / 12.0)) or qn != queue_n
+	shift_t = st
+	queue_n = qn
+	if hour_changed:
+		_refresh_hud()
 	money = m
 	served = sv
 	spawned = sp
@@ -4900,7 +5224,10 @@ remote func net_customer(id: int, kind: String, order: String, line: String, slo
 	customers.append(c)
 	Sfx.play("doorbell", 0.03, -3.0)
 	c.connect("arrived", self, "_net_customer_arrived", [c])
-	c.walk_to(target, "arrive")
+	if slot < 0:
+		c.queue_at(target)
+	else:
+		c.walk_to(target, "arrive")
 
 
 func _net_customer_arrived(c) -> void:
@@ -5132,18 +5459,32 @@ func _test11() -> void:
 	player.cam.rotation.x = 0.1
 	yield(get_tree().create_timer(0.5), "timeout")
 	_save(dir + "/v8_boss.png")
-	for k in 3:
-		var right = _parcel_by_code(boss.order)
-		if right == null:
+	# все фазы: отдаём посылки тому, кто стоит у окна (босс или приспешники)
+	var shots := {}
+	Engine.time_scale = 2.0
+	for _k in 160:
+		if not is_instance_valid(boss) or boss.state == "leaving" or shift_over:
 			break
-		if right.in_safe:
-			_safe_open(right)
-		right.mode = RigidBody.MODE_RIGID
-		right.global_transform.origin = Vector3(boss.global_transform.origin.x, 1.4, 0)
-		right.linear_velocity = Vector3.ZERO
-		right.sleeping = false
-		yield(get_tree().create_timer(1.5), "timeout")
-		print("boss left: ", boss_left)
+		for c in waiting():
+			var right = _parcel_by_code(c.order)
+			if right == null or right.held:
+				continue
+			if right.in_safe:
+				_safe_open(right)
+			right.mode = RigidBody.MODE_RIGID
+			right.global_transform.origin = Vector3(c.global_transform.origin.x, 1.4, 0)
+			right.linear_velocity = Vector3.ZERO
+			right.sleeping = false
+			break
+		yield(get_tree().create_timer(1.0), "timeout")
+		if not shots.has(boss_phase):
+			shots[boss_phase] = true
+			player.global_transform.origin = Vector3(0, 0.05, -1.0)
+			player.cam.rotation.x = 0.0
+			yield(get_tree().create_timer(1.5), "timeout")
+			_save(dir + "/boss_phase%d.png" % boss_phase)
+		print("phase=", boss_phase, " boss_left=", boss_left, " minions=", minions_left, " queue=", queue.size(), " failed=", failed)
+	Engine.time_scale = 1.0
 	for c in customers.duplicate():
 		if c != boss and is_instance_valid(c):
 			c.leave(true)
@@ -5664,6 +6005,51 @@ func _lowtest() -> void:
 				line += " " + ("-" if sp == null else (("B" if sp.y < 0.6 else ("M" if sp.y < 1.4 else "T")) if ins else ("f" if sp.y < 0.6 else "?")))
 			line += " |"
 		print(line)
+	get_tree().quit()
+
+
+# смена по часам и очередь: ускоряем время, никого не обслуживаем
+func _queuetest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.0), "timeout")
+	print("total=", total_customers, " gap=", spawn_gap, " open=", is_open)
+	Engine.time_scale = 6.0
+	player.translation = Vector3(0, 0.05, -0.3)
+	player.rotation.y = PI
+	player.cam.rotation.x = -0.1
+	var k := 0
+	while not shift_over and k < 80:
+		yield(get_tree().create_timer(5.0), "timeout")
+		print("t=", int(shift_t), " ", clock_text(), " spawned=", spawned, "/", total_customers, " window=", _at_window(), " queue=", queue.size(), " failed=", failed)
+		if k % 3 == 1:
+			_save(dir + "/queue_%02d.png" % k)
+		k += 1
+	print("shift over=", shift_over, " at ", clock_text())
+	Engine.time_scale = 1.0
+	get_tree().quit()
+
+
+func _shoptest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	Game.bank = 600
+	Game.tokens = 3
+	Game.upgrades["letters"] = 1
+	Game.decor["plant"] = true
+	shop_panel.visible = true
+	get_tree().paused = true
+	yield(get_tree().create_timer(0.3), "timeout")
+	var k := 0
+	for t in ["up", "decor"]:
+		for m in ["def", "name", "price"]:
+			shop_tab = t
+			shop_sort = m
+			shop_hide_bought = m == "price"
+			_refresh_shop()
+			yield(get_tree().create_timer(0.2), "timeout")
+			_save(dir + "/shop_%d.png" % k)
+			k += 1
+	print("tokens 3 tasks -> ", Game.add_task_tokens(3), " parts ", Game.token_parts, " price window ", Game.price("window"))
 	get_tree().quit()
 
 

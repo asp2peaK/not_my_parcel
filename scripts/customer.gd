@@ -103,6 +103,28 @@ func leave_kicked(text: String) -> void:
 	walk_to(door, "queue_free", 2.6)
 
 
+# очередь у окна: стоит в зале и ждёт, терпение тает вдвое медленнее, чем у окна
+const QUEUE_DRAIN := 0.5
+
+
+func queue_at(p: Vector3) -> void:
+	state = "queued"
+	walk_to(p, "_in_queue")
+
+
+func _in_queue() -> void:
+	pass
+
+
+# освободилось окно: идём к нему
+func go_to_slot(p_slot: int, target: Vector3) -> void:
+	if state != "queued":
+		return
+	slot = p_slot
+	state = "walking_in"
+	walk_to(target, "arrive")
+
+
 func arrive() -> void:
 	state = "at_counter"
 	emit_signal("arrived")
@@ -250,6 +272,13 @@ func _process(delta: float) -> void:
 	else:
 		var sp := 16.0 if state == "running" else 9.0
 		sprite.translation.y = base_y + float_y + abs(sin(_t * sp)) * 0.04
+		if state == "queued":
+			patience -= delta * drain_mult * QUEUE_DRAIN
+			if remote:
+				patience = max(patience, 0.5)
+			elif patience <= 0.0:
+				leave(false)
+				return
 
 	if _say_timer > 0.0:
 		_say_timer -= delta
@@ -259,6 +288,10 @@ func _process(delta: float) -> void:
 		pat_k = k  # шкалу терпения (рамка + рожица) рисует HUD под репликой
 		bubble_text = line
 		bubble_color = Color(1, 1, 1).linear_interpolate(Color(1, 0.3, 0.2), 1.0 - k)
+	elif state == "queued":
+		pat_k = patience / max_patience
+		bubble_text = tr("В очереди...")
+		bubble_color = Color(0.85, 0.85, 0.85).linear_interpolate(Color(1, 0.3, 0.2), 1.0 - pat_k)
 	elif state == "walking_in":
 		pat_k = -1.0
 		bubble_text = "..."

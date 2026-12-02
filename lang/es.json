@@ -802,5 +802,22 @@
  "Копировать": "Copiar",
  "Скопировать все правки посадки (файл fit_user.json в папке сохранений)": "Copiar todos los ajustes (archivo fit_user.json en la carpeta de guardado)",
  "Скопировано: пришли это разработчику": "Copiado: envíalo al desarrollador",
- "нет вещи": "sin objeto"
+ "нет вещи": "sin objeto",
+ "тариф гильдии": "tarifa del gremio",
+ "До следующего жетона: %d/%d заданий": "Siguiente ficha: %d/%d tareas",
+ "По порядку": "Por defecto",
+ "По алфавиту": "A–Z",
+ "По цене": "Por precio",
+ "Скрыть купленное": "Ocultar comprado",
+ "куплено": "comprado",
+ "%s (куплено)\n%s": "%s (comprado)\n%s",
+ "21:00 — двери закрыты. Обслужи тех, кто уже пришёл.": "21:00 — puertas cerradas. Atiende a los que ya están dentro.",
+ "%d    Смена %d    Реп. %d    Выдано: %d    %s": "%d    Turno %d    Rep. %d    Entregado: %d    %s",
+ "Очередь: %d": "Cola: %d",
+ "В очереди...": "En la cola...",
+ "Неплохо... А теперь мои приспешники! Обслужи их всех!": "No está mal... ¡Ahora mis secuaces! ¡Atiéndelos a todos!",
+ "ФАЗА 2: приспешники Почтмейстера! Обслужи всех, пока не разозлились": "FASE 2: ¡los secuaces del Jefe de Correos! Atiéndelos antes de que se enfaden",
+ "ФИНАЛ. %s — и быстро, пока склад не разлетелся!": "FINAL. %s — ¡y rápido, antes de que el almacén salte por los aires!",
+ "ФАЗА 3: Почтмейстер проклял склад! Последние посылки — на время": "FASE 3: ¡el Jefe de Correos maldijo el almacén! Últimos paquetes contrarreloj",
+ "ЗАДАНИЯ ДНЯ справа сверху. За каждое — монеты, за каждые два — жетон. Жетоны тратятся на декор.": "TAREAS DEL DÍA arriba a la derecha. Cada una da monedas, cada dos una ficha. Las fichas compran decoración."
 }

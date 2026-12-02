@@ -2,7 +2,7 @@ extends Node
 # Состояние игры между сменами (автозагрузка Game): день, касса, улучшения, сохранение.
 
 const SAVE_PATH := "user://save.json"
-const VERSION := "0.18"
+const VERSION := "0.19"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
@@ -169,12 +169,41 @@ func end_chaos(score: int) -> void:
 	save_game()
 
 
+# v0.19: экономика строже — улучшения и декор дороже, за посылку платят меньше, жетоны копятся медленнее
+const ECON_UP := 2.5
+const ECON_DECOR := 2.5
+const ECON_DECOR_TOKENS := 2
+const ECON_PAY := 0.45
+const TOKEN_PARTS := 2  # столько выполненных заданий = 1 жетон
+var token_parts := 0
+
+
 func price(id: String) -> int:
 	var l := bought(id)
 	var prices: Array = UPGRADES[id][3]
 	if l >= prices.size():
 		return -1
-	return prices[l]
+	return int(round(prices[l] * ECON_UP / 5.0)) * 5
+
+
+# [монеты, жетоны] за декор
+func decor_cost(id: String) -> Array:
+	var d: Array = load("res://scripts/career.gd").DECOR[id]
+	return [int(round(d[2] * ECON_DECOR / 5.0)) * 5, int(d[3]) * ECON_DECOR_TOKENS]
+
+
+# за выполненные задания: жетон за каждые TOKEN_PARTS, остаток копится; вернёт, сколько жетонов дали
+func add_task_tokens(n: int) -> int:
+	token_parts += n
+	var t := token_parts / TOKEN_PARTS
+	token_parts -= t * TOKEN_PARTS
+	tokens += t
+	return t
+
+
+# оплата посылки: в карьере тариф гильдии, в хаосе счёт как раньше
+func pay_rate() -> float:
+	return 1.0 if mode == "chaos" else ECON_PAY
 
 
 # что мешает купить (пустая строка, если можно)
@@ -207,7 +236,8 @@ func buy(id: String) -> bool:
 func customers_total() -> int:
 	if mode == "chaos":
 		return 24
-	var n := 3 + int(min(day, 14)) + 3 * windows()
+	# с каждым днём клиентов больше, а смена всегда 9:00–21:00 — значит, идут чаще
+	var n := 3 + int(min(day, 25) * 0.8) + 3 * windows()
 	if event == "rush":
 		n += 4
 	return n
@@ -253,6 +283,7 @@ func new_game(p_hardcore := false) -> void:
 	mode = "career"
 	rep = 50
 	tokens = 0
+	token_parts = 0
 	decor = {}
 	record = ""
 	tasks = []
@@ -282,7 +313,7 @@ func save_game() -> void:
 	if f.open(SAVE_PATH, File.WRITE) != OK:
 		return
 	var txt := to_json({"day": day, "bank": bank, "upgrades": upgrades,
-		"seen_kinds": seen_kinds, "tutorial_done": tutorial_done, "rep": rep, "tokens": tokens,
+		"seen_kinds": seen_kinds, "tutorial_done": tutorial_done, "rep": rep, "tokens": tokens, "token_parts": token_parts,
 		"decor": decor, "record": record, "tasks": tasks, "tasks_day": tasks_day,
 		"career_done": career_done, "chaos_best": chaos_best, "decor_pos": decor_pos,
 		"shelf_pos": shelf_pos, "letter_colors": letter_colors,
@@ -319,6 +350,7 @@ func load_game() -> bool:
 	tutorial_done = bool(d.get("tutorial_done", false))
 	rep = int(d.get("rep", 50))
 	tokens = int(d.get("tokens", 0))
+	token_parts = int(d.get("token_parts", 0))
 	decor = d.get("decor", {})
 	record = str(d.get("record", ""))
 	tasks = d.get("tasks", [])

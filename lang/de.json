@@ -802,5 +802,22 @@
  "Копировать": "Kopieren",
  "Скопировать все правки посадки (файл fit_user.json в папке сохранений)": "Alle Anpassungen kopieren (Datei fit_user.json im Speicherordner)",
  "Скопировано: пришли это разработчику": "Kopiert: schick es dem Entwickler",
- "нет вещи": "kein Teil"
+ "нет вещи": "kein Teil",
+ "тариф гильдии": "Gildentarif",
+ "До следующего жетона: %d/%d заданий": "Nächste Marke: %d/%d Aufgaben",
+ "По порядку": "Standard",
+ "По алфавиту": "A–Z",
+ "По цене": "Nach Preis",
+ "Скрыть купленное": "Gekauftes ausblenden",
+ "куплено": "gekauft",
+ "%s (куплено)\n%s": "%s (gekauft)\n%s",
+ "21:00 — двери закрыты. Обслужи тех, кто уже пришёл.": "21:00 — Türen zu. Bediene alle, die schon drin sind.",
+ "%d    Смена %d    Реп. %d    Выдано: %d    %s": "%d    Schicht %d    Ruf %d    Ausgegeben: %d    %s",
+ "Очередь: %d": "Schlange: %d",
+ "В очереди...": "In der Schlange...",
+ "Неплохо... А теперь мои приспешники! Обслужи их всех!": "Nicht schlecht... Jetzt meine Diener! Bediene sie alle!",
+ "ФАЗА 2: приспешники Почтмейстера! Обслужи всех, пока не разозлились": "PHASE 2: Diener des Postmeisters! Bediene alle, bevor sie wütend werden",
+ "ФИНАЛ. %s — и быстро, пока склад не разлетелся!": "FINALE. %s — und schnell, bevor das Lager auseinanderfliegt!",
+ "ФАЗА 3: Почтмейстер проклял склад! Последние посылки — на время": "PHASE 3: Der Postmeister hat das Lager verflucht! Letzte Pakete auf Zeit",
+ "ЗАДАНИЯ ДНЯ справа сверху. За каждое — монеты, за каждые два — жетон. Жетоны тратятся на декор.": "TAGESAUFGABEN oben rechts. Jede bringt Münzen, je zwei eine Marke. Marken kaufen Deko."
 }
