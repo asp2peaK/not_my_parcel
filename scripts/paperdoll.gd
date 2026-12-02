@@ -10,7 +10,7 @@ const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75
 	Color(0.65, 0.35, 0.9), Color(1.0, 0.5, 0.75), Color(0.95, 0.55, 0.15), Color(0.25, 0.25, 0.3)]
 # наушники и бандану убрали в v0.18: не садились на голову ни на одной расе
 const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears"]
-const FACES := ["", "glasses", "bowtie", "eyepatch", "mustache", "sunglasses"]
+const FACES := ["", "glasses", "bowtie", "mustache", "sunglasses"]  # повязку убрали после v0.18 (просьба игрока)
 const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", "beanie": "Шапка с помпоном", "chef": "Колпак повара",
 	"bandana": "Пиратская бандана", "propeller": "Кепка с пропеллером", "flowers": "Венок", "headphones": "Наушники",
 	"wizard": "Колпак волшебника", "cowboy": "Ковбойская шляпа", "viking": "Шлем викинга", "crown": "Корона",

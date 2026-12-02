@@ -5294,7 +5294,7 @@ func _shotfix() -> void:
 		_save(dir + "/fix_editor.png")
 		var k := 0
 		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "mustache"},
-				{"race": "orc", "hat": "wizard", "face": "eyepatch"}, {"race": "orc", "hat": "viking", "face": "bowtie"},
+				{"race": "orc", "hat": "wizard", "face": "sunglasses"}, {"race": "orc", "hat": "viking", "face": "bowtie"},
 				{"race": "human", "hat": "mouse_ears", "face": "mustache"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
 			for key in lk:
 				mirror.edit[key] = lk[key]
@@ -5675,7 +5675,7 @@ func _fittest() -> void:
 		Settings.owned.append(r)
 	mirror.open()
 	var k := 0
-	for lk in [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "eyepatch"], ["cowboy", "bowtie"]]:
+	for lk in [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "glasses"], ["cowboy", "bowtie"]]:
 		for r in ["human", "goblin", "orc"]:
 			mirror.edit["race"] = r
 			mirror.edit["hat"] = lk[0]

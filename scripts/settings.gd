@@ -36,7 +36,7 @@ var reopen_settings := false
 # внешний вид игрока (зеркало) и купленные вещи — общие для всех режимов
 var look := {"nick": "", "race": "human", "skin": 0, "apron": 0, "hat": "", "face": ""}
 var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
-const REMOVED_ITEMS := {"headphones": 120, "bandana": 80}
+const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60}
 var owned := ["human", "postal", "beanie", "glasses"]  # после смены языка снова открыть настройки
 
 
@@ -246,8 +246,9 @@ func load_cfg() -> void:
 		if it in owned:
 			owned.erase(it)
 			wallet += int(REMOVED_ITEMS[it])
-		if look.get("hat", "") == it:
-			look["hat"] = ""
+		for slot in ["hat", "face"]:
+			if look.get(slot, "") == it:
+				look[slot] = ""
 	var k = c.get_value("input", "keys", {})
 	if typeof(k) == TYPE_DICTIONARY:
 		for a in k:
