@@ -2,15 +2,15 @@
 
 importer="texture"
 type="StreamTexture"
-path="res://.import/orc_back_walk2.png-c5feb9bae89b32acdc2d32553ddff8bc.stex"
+path="res://.import/goblin_1_front_press.png-bfdc25f6909b13513557a364af5cc55b.stex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/chars/orc_back_walk2.png"
-dest_files=[ "res://.import/orc_back_walk2.png-c5feb9bae89b32acdc2d32553ddff8bc.stex" ]
+source_file="res://assets/players/goblin_1_front_press.png"
+dest_files=[ "res://.import/goblin_1_front_press.png-bfdc25f6909b13513557a364af5cc55b.stex" ]
 
 [params]
 

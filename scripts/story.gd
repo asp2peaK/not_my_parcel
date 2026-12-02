@@ -47,7 +47,12 @@ func on_closed() -> void:
 	if env and is_instance_valid(env):
 		env.queue_free()
 	var name := "envelope" if ResourceLoader.exists("res://assets/props/envelope.png") else "receipt"
-	env = main.prop(name, ENVELOPE_POS, 0, 0.14, true)
+	# конверт лежит на стойке плашмя, а не стоит торчком
+	env = main.prop(name, ENVELOPE_POS, 0, 0.14, false)
+	env.translation = ENVELOPE_POS + Vector3(0, 0.006, 0)
+	env.rotation = Vector3(-PI / 2, 0.25, 0)
+	env.shaded = false
+	env.double_sided = true
 	main._clickable(env, Vector3(0.14, 0.1, 0.1), tr("[ЛКМ/E] Письмо от владельца сети"), "_read_letter")
 	Sfx.play("paper", 0.1, -6.0)
 

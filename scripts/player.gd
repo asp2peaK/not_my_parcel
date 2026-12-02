@@ -290,6 +290,9 @@ func release(throw: bool, scatter := false) -> void:
 		p.remove_collision_exception_with(self)
 
 
+const PLACE_REACH := 1.9
+
+
 # точка, куда встанет коробка: луч из глаз до горизонтальной поверхности
 func place_spot(p):
 	var space := get_world().direct_space_state
@@ -299,8 +302,9 @@ func place_spot(p):
 	for b in stack:
 		excl.append(b)
 	excl.append(p)
-	var hit := space.intersect_ray(from, from + dir * 2.8, excl, 1 | 8)
-	var reach := 2.8
+	# ставить можно только вблизи: подойди к стойке или полке, а не кидай «на дальность руки» через склад
+	var hit := space.intersect_ray(from, from + dir * PLACE_REACH, excl, 1 | 8)
+	var reach := PLACE_REACH
 	if not hit.empty():
 		reach = from.distance_to(hit.position)
 	if hit.empty() or hit.normal.y < 0.7:

@@ -779,5 +779,21 @@
  "Открывает хост.": "Der Host öffnet.",
  "В коопе магазин — после смены, у хоста.": "Im Koop gibt es den Laden nach der Schicht, beim Host.",
  "В коопе выйти можно через паузу (ESC).": "Im Koop verlässt du das Spiel über die Pause (ESC).",
- "Переставляет хост.": "Nur der Host stellt um."
+ "Переставляет хост.": "Nur der Host stellt um.",
+ "Моя посылка... взорвалась?!": "Mein Paket... ist explodiert?!",
+ "Наведи на пол склада и кликни. Прилипает к стенам и соседям, но с одной стороны нужен проход. R — повернуть, ПКМ — отмена.": "Ziel auf den Lagerboden und klick. Es rastet an Wänden und anderen Regalen ein, aber eine Seite braucht einen Gang. R: drehen, RMB: abbrechen.",
+ "Это ставится на стол или стойку. R — повернуть, ПКМ — отмена.": "Das kommt auf einen Tisch oder die Theke. R: drehen, RMB: abbrechen.",
+ "Наведи, куда поставить, и кликни. R — повернуть, ПКМ — отмена.": "Ziel auf den Platz und klick. R: drehen, RMB: abbrechen.",
+ "[ЛКМ/E] Клетка: переставить (пока пункт закрыт)": "[LMB/E] Käfig: umstellen (solange geschlossen)",
+ "[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)": "[LMB/E] Feldbett: umstellen (solange geschlossen)",
+ "Уф... Голем отдыхает. Следующего лови сам!": "Puh... Golem ruht sich aus. Den Nächsten fängst du selbst!",
+ "Хр-р-р... (отдыхает ещё %d с)": "Chrrr... (ruht noch %d s)",
+ "ВОР! Голем отдыхает — попади в вора коробкой!": "DIEB! Der Golem ruht, triff den Dieb mit einer Kiste!",
+ "Голем снова на посту!": "Der Golem ist wieder im Dienst!",
+ "Ловит вора (потом минуту отдыхает), держит проклятые": "Fängt einen Dieb (ruht dann eine Minute), hält verfluchte Kisten fest",
+ "ГОЛЕМ ловит вора у двери, потом минуту отдыхает. Следующего лови коробкой.": "Der GOLEM fängt einen Dieb an der Tür und ruht dann eine Minute. Den nächsten erwischst du mit einer Kiste.",
+ "Каждые 20 с сканирует зал: воры и мимики мигают красным": "Scannt alle 20 s den Raum: Diebe und Mimiks blinken rot",
+ "клетка для живых посылок и мимиков": "ein Käfig für lebende Pakete und Mimiks",
+ "сейф для ценных посылок": "ein Tresor für wertvolle Pakete",
+ "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NEU IM LAGER: %s! Der grüne Pfeil zeigt, wo."
 }

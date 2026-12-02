@@ -5,6 +5,12 @@ var main
 var coffee_used := false
 var cam_on := false
 var _t := 0.0
+# камера не светит всё время: 6 с сканирует (воры и мимики мигают красным), потом 20 с перезаряжается
+const CAM_SCAN := 6.0
+const CAM_CD := 20.0
+var cam_cycle := 0.0
+var cam_led: MeshInstance
+var _scan_was := false
 
 
 func setup(p_main) -> void:
@@ -15,7 +21,25 @@ func setup(p_main) -> void:
 			main._clickable(cm, Vector3(0.16, 0.2, 0.16), tr("[ЛКМ/E] Кофемашина: чашка кофе (15 с бега, раз за смену)"), "_drink_coffee")
 	if Game.lvl("camera") > 0:
 		cam_on = true
-		_icon_prop("up_camera", Vector3(6.75, 2.75, -0.6), 0.25)
+		# висит в углу зала над окнами, смотрит на клиентов: видно сразу из-за стойки
+		var cs: Sprite3D = _icon_prop("up_camera", Vector3(-6.5, 2.35, 0.8), 0.6)
+		if cs:
+			cs.billboard = SpatialMaterial.BILLBOARD_DISABLED
+			cs.rotation.y = PI * 0.75
+			cs.double_sided = true
+		cam_led = MeshInstance.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.045
+		sm.height = 0.09
+		sm.radial_segments = 8
+		sm.rings = 4
+		cam_led.mesh = sm
+		var lm := SpatialMaterial.new()
+		lm.flags_unshaded = true
+		lm.albedo_color = Color(0.2, 1.0, 0.3)
+		cam_led.material_override = lm
+		cam_led.translation = Vector3(-6.3, 2.95, 1.0)
+		main.add_child(cam_led)
 	if Game.lvl("catbed") > 0 and main.cat and main.cat.spr:
 		# кот сидит В лежанке: вся лежанка за котом, передний бортик отдельным спрайтом перед ним
 		var bed: Sprite3D = _icon_prop("up_catbed", Vector3(4.8, 0.98, -0.05), 0.34)
@@ -60,10 +84,31 @@ func drink() -> void:
 	main._flash(tr("Кофе! 15 секунд бегаешь быстрее."), 2.0)
 
 
+func scanning() -> bool:
+	return cam_on and cam_cycle < CAM_SCAN
+
+
 func _process(delta: float) -> void:
 	if not cam_on:
 		return
 	_t += delta
+	if main.is_open and not get_tree().paused:
+		cam_cycle = fmod(cam_cycle + delta, CAM_SCAN + CAM_CD)
+	var scan := scanning()
+	if cam_led:
+		cam_led.material_override.albedo_color = (Color(1, 0.15, 0.1) if fmod(_t, 0.4) < 0.2 else Color(0.35, 0.05, 0.05)) if scan else Color(0.2, 1.0, 0.3)
+	if scan != _scan_was:
+		_scan_was = scan
+		if not scan:
+			# перезарядка: вернуть обычный цвет
+			for c in main.customers:
+				if is_instance_valid(c) and c.kind == "thief" and c.sprite:
+					c.sprite.modulate = Color(1, 1, 1)
+			for p in main.parcels:
+				if is_instance_valid(p) and p.box_type == "mimic" and not p.delivered and p._mat:
+					p._mat.albedo_color = Color(1, 1, 1)
+	if not scan:
+		return
 	var k := 0.5 + 0.5 * sin(_t * 6.0)
 	var red := Color(1, 1, 1).linear_interpolate(Color(1, 0.35, 0.35), k)
 	for c in main.customers:

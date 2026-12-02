@@ -779,5 +779,21 @@
  "Открывает хост.": "The host opens up.",
  "В коопе магазин — после смены, у хоста.": "In co-op the shop opens after the shift, for the host.",
  "В коопе выйти можно через паузу (ESC).": "In co-op, leave through the pause menu (ESC).",
- "Переставляет хост.": "Only the host moves things."
+ "Переставляет хост.": "Only the host moves things.",
+ "Моя посылка... взорвалась?!": "My parcel... exploded?!",
+ "Наведи на пол склада и кликни. Прилипает к стенам и соседям, но с одной стороны нужен проход. R — повернуть, ПКМ — отмена.": "Aim at the storeroom floor and click. It snaps to walls and other shelves, but one side needs a walkway. R: rotate, RMB: cancel.",
+ "Это ставится на стол или стойку. R — повернуть, ПКМ — отмена.": "This goes on a table or the counter. R: rotate, RMB: cancel.",
+ "Наведи, куда поставить, и кликни. R — повернуть, ПКМ — отмена.": "Aim where to put it and click. R: rotate, RMB: cancel.",
+ "[ЛКМ/E] Клетка: переставить (пока пункт закрыт)": "[LMB/E] Cage: move it (while closed)",
+ "[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)": "[LMB/E] Cot: move it (while closed)",
+ "Уф... Голем отдыхает. Следующего лови сам!": "Phew... Golem is resting. Catch the next one yourself!",
+ "Хр-р-р... (отдыхает ещё %d с)": "Zzz... (resting for %d more s)",
+ "ВОР! Голем отдыхает — попади в вора коробкой!": "THIEF! The golem is resting, hit the thief with a box!",
+ "Голем снова на посту!": "The golem is back on duty!",
+ "Ловит вора (потом минуту отдыхает), держит проклятые": "Catches a thief (then rests a minute), holds cursed boxes",
+ "ГОЛЕМ ловит вора у двери, потом минуту отдыхает. Следующего лови коробкой.": "The GOLEM catches a thief at the door, then rests a minute. Get the next one with a box.",
+ "Каждые 20 с сканирует зал: воры и мимики мигают красным": "Scans the hall every 20 s: thieves and mimics flash red",
+ "клетка для живых посылок и мимиков": "a cage for living parcels and mimics",
+ "сейф для ценных посылок": "a safe for valuable parcels",
+ "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NEW IN THE STOREROOM: %s! The green arrow shows where."
 }

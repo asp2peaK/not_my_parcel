@@ -718,13 +718,13 @@ func _moo_face(p) -> void:
 		return
 	var cs: Sprite3D = p.get_meta("cow")
 	cs.texture = load("res://assets/props/cow_crate_moo.png")
-	yield(get_tree().create_timer(1.0), "timeout")
+	yield(get_tree().create_timer(1.0, false), "timeout")
 	if is_instance_valid(cs):
 		cs.texture = load("res://assets/props/cow_crate.png")
 
 
 func _unexcept_later(p) -> void:
-	yield(get_tree().create_timer(0.6), "timeout")
+	yield(get_tree().create_timer(0.6, false), "timeout")
 	if is_instance_valid(p) and is_instance_valid(player()):
 		player().remove_collision_exception_with(p)
 

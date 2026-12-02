@@ -239,6 +239,11 @@ func _on_lang(i: int) -> void:
 		get_tree().reload_current_scene()
 	elif sc.has_method("relang") and sc.relang():
 		Settings.reopen_settings = true
+	else:
+		# посреди смены сцену не перезапускаем: обновляем составные надписи на месте
+		_on_tw_status(Twitch.status)
+		if sc.has_method("_refresh_hud"):
+			sc._refresh_hud()
 
 
 # ---- переназначение клавиш

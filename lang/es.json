@@ -779,5 +779,21 @@
  "Открывает хост.": "Abre el anfitrión.",
  "В коопе магазин — после смены, у хоста.": "En coop la tienda abre tras el turno, para el anfitrión.",
  "В коопе выйти можно через паузу (ESC).": "En coop se sale desde la pausa (ESC).",
- "Переставляет хост.": "Solo el anfitrión mueve cosas."
+ "Переставляет хост.": "Solo el anfitrión mueve cosas.",
+ "Моя посылка... взорвалась?!": "¿Mi paquete... explotó?!",
+ "Наведи на пол склада и кликни. Прилипает к стенам и соседям, но с одной стороны нужен проход. R — повернуть, ПКМ — отмена.": "Apunta al suelo del almacén y haz clic. Se pega a las paredes y a otras estanterías, pero un lado necesita pasillo. R: girar, RMB: cancelar.",
+ "Это ставится на стол или стойку. R — повернуть, ПКМ — отмена.": "Esto va en una mesa o en el mostrador. R: girar, RMB: cancelar.",
+ "Наведи, куда поставить, и кликни. R — повернуть, ПКМ — отмена.": "Apunta donde ponerlo y haz clic. R: girar, RMB: cancelar.",
+ "[ЛКМ/E] Клетка: переставить (пока пункт закрыт)": "[LMB/E] Jaula: moverla (mientras está cerrado)",
+ "[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)": "[LMB/E] Catre: moverlo (mientras está cerrado)",
+ "Уф... Голем отдыхает. Следующего лови сам!": "Uf... El gólem descansa. ¡Al siguiente atrápalo tú!",
+ "Хр-р-р... (отдыхает ещё %d с)": "Zzz... (descansa %d s más)",
+ "ВОР! Голем отдыхает — попади в вора коробкой!": "¡LADRÓN! El gólem descansa, ¡dale al ladrón con una caja!",
+ "Голем снова на посту!": "¡El gólem vuelve a su puesto!",
+ "Ловит вора (потом минуту отдыхает), держит проклятые": "Atrapa a un ladrón (luego descansa un minuto), sujeta cajas malditas",
+ "ГОЛЕМ ловит вора у двери, потом минуту отдыхает. Следующего лови коробкой.": "El GÓLEM atrapa a un ladrón en la puerta y luego descansa un minuto. Al siguiente dale con una caja.",
+ "Каждые 20 с сканирует зал: воры и мимики мигают красным": "Escanea la sala cada 20 s: ladrones y mímicos parpadean en rojo",
+ "клетка для живых посылок и мимиков": "una jaula para paquetes vivos y mímicos",
+ "сейф для ценных посылок": "una caja fuerte para paquetes valiosos",
+ "НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.": "NUEVO EN EL ALMACÉN: %s. ¡La flecha verde muestra dónde!"
 }

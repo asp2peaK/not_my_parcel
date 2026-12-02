@@ -176,7 +176,7 @@ func _refresh(force: bool) -> void:
 				view = "back"
 			else:
 				view = "side"
-				flip = side < 0.0
+				flip = side > 0.0  # спрайт сбоку смотрит вправо
 	var pose := "idle"
 	if down != "":
 		pose = "down_" + down

@@ -69,8 +69,9 @@ func net_set(pos: Vector3, rot_y: float, pitch: float) -> void:
 
 
 func hold_point() -> Vector3:
-	var fwd := Vector3(-sin(_rot) * cos(_pitch), sin(_pitch), -cos(_rot) * cos(_pitch))
-	return global_transform.origin + Vector3(0, 1.25, 0) + fwd * 1.1
+	# коробка в руках у фигурки: перед грудью, а не в метре перед носом
+	var fwd := Vector3(-sin(_rot), 0, -cos(_rot))
+	return global_transform.origin + Vector3(0, 0.95 + 0.15 * sin(_pitch), 0) + fwd * 0.42
 
 
 func set_look(l: Dictionary) -> void:

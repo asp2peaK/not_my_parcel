@@ -2,15 +2,15 @@
 
 importer="texture"
 type="StreamTexture"
-path="res://.import/werewolf_back_walk2.png-54487783270d5809f8ecf19acbe26119.stex"
+path="res://.import/orc_1_front_press.png-b2a17d521ff950d5fb4e33893ba28327.stex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/chars/werewolf_back_walk2.png"
-dest_files=[ "res://.import/werewolf_back_walk2.png-54487783270d5809f8ecf19acbe26119.stex" ]
+source_file="res://assets/players/orc_1_front_press.png"
+dest_files=[ "res://.import/orc_1_front_press.png-b2a17d521ff950d5fb4e33893ba28327.stex" ]
 
 [params]
 

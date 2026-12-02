@@ -147,6 +147,9 @@ var freezer_area: Area
 var lid_pivot: Spatial
 var lid_open := false
 var golem = null
+var golem_rest := 0.0  # голем поймал вора и отдыхает: следующего ловить тебе
+const GOLEM_POST := Vector3(6.35, 0, 4.25)  # в углу у двери, не на пути клиентов
+const GOLEM_REST := 60.0
 var helper = null
 var helper_cd := 15.0
 var kick_buttons := {}
@@ -160,6 +163,8 @@ var safe_code := [0, 0, 0]
 var safe_digits := []  # Sprite3D колёсиков
 var safe_door: Spatial
 var cage_area: Area
+var cage_root: Spatial
+var safe_root: Spatial
 var vinyl_disc: Spatial
 var chaos_t := 6.0
 var chaos_over := false
@@ -200,6 +205,8 @@ func _ready() -> void:
 			for id in Career.DECOR:
 				Game.decor[id] = true
 			Game.record = "rec_jazz"
+		if a.begins_with("--record="):
+			Game.record = a.substr(9)
 		if a == "--chaos":
 			Game.start_chaos()
 		if a == "--closed":
@@ -277,6 +284,12 @@ func _ready() -> void:
 		_send_look_later()
 		_hook_net_peers()
 
+	if Game.has_meta("respawn"):
+		var rs: Array = Game.get_meta("respawn")
+		Game.remove_meta("respawn")
+		player.global_transform.origin = rs[0]
+		player.rotation.y = rs[1]
+		player.cam.rotation.x = rs[2]
 	if Settings.reopen_settings:
 		Settings.reopen_settings = false
 		call_deferred("_reopen_settings")
@@ -330,6 +343,15 @@ func _ready() -> void:
 		_shelftest()
 	if "--decortest" in OS.get_cmdline_args():
 		_decortest()
+	if "--movetest" in OS.get_cmdline_args():
+		_movetest()
+	if "--presstest" in OS.get_cmdline_args():
+		_presstest()
+	if "--settingsshot" in OS.get_cmdline_args():
+		_settings_shot()
+	for a in OS.get_cmdline_args():
+		if a.begins_with("--look="):
+			_look_shots(a.substr(7))
 	if "--mirrortest" in OS.get_cmdline_args():
 		_mirrortest()
 	if "--shotfix" in OS.get_cmdline_args():
@@ -379,7 +401,7 @@ func _esc() -> bool:
 		return true
 	if pause_panel.visible and get_tree().paused:
 		for ch in pause_panel.get_parent().get_children():
-			if ch.has_method("_close") and ch.get_script() == preload("res://scripts/settings_panel.gd"):
+			if ch.has_method("_close") and ch.get_script() == preload("res://scripts/settings_panel.gd") and ch.visible:
 				return false  # открыты настройки: их закроет сама панель
 		_set_paused(false)
 		return true
@@ -387,8 +409,8 @@ func _esc() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if carrying and carry_kind == "shelf" and event.is_action_pressed("restart"):
-		_rotate_carried()  # R — повернуть стеллаж поперёк / обратно
+	if carrying and event.is_action_pressed("restart"):
+		_rotate_carried()  # R — повернуть стеллаж поперёк / обратно, декор — на 90°
 		return
 	if event.is_action_pressed("ui_cancel") and not shift_over:
 		_set_paused(not get_tree().paused)
@@ -620,12 +642,7 @@ func _build_props() -> void:
 	alarm_bell = prop("bell_ring", Vector3(-6.84, 2.05, -0.8), PI / 2, 0.38)
 	deco(Vector3(0.04, 0.5, 0.36), Vector3(-6.88, 2.22, -0.8), mat("env_wood", 0.8, Color(0.5, 0.38, 0.3)))
 	prop("poster", Vector3(-2.5, 1.4, 4.88), PI, 0.8)
-	if Game.lvl("expand") > 0:
-		prop("boxstack", Vector3(-6.2, 0.0, -10.2), 0, 0.9, true)
-	else:
-		prop("boxstack", Vector3(-6.2, 0.0, -5.0), 0, 0.9, true)
-	if Game.lvl("freezer") == 0:
-		prop("boxstack", Vector3(6.2, 0.0, -2.3), 0, 0.8, true)
+	# на складе декоративных коробок больше нет: мешали ставить стеллажи к стенам
 	prop("boxstack", Vector3(-6.0, 0.0, 4.2), 0, 0.8, true)
 
 
@@ -848,7 +865,7 @@ func _build_portal() -> void:
 	belt_area.add_child(cs)
 	belt_area.translation = Vector3(-5.55, 0.55, PORTAL.z)
 	add_child(belt_area)
-	lever = prop("lever_up", Vector3(-6.86, 1.0, -1.15), PI / 2, 0.45)
+	lever = prop("lever_up", Vector3(-6.86, 1.35, -0.95), PI / 2, 0.45)  # выше ноутбука и проигрывателя
 	_clickable(lever, Vector3(0.1, 0.25, 0.2), tr("[ЛКМ/E] Рычаг портала: вызвать поставку сейчас"), "_pull_lever")
 
 
@@ -882,7 +899,7 @@ func _pull_lever(_b) -> void:
 	else:
 		wave2_done = true
 		_portal_wave(incoming.size())
-	yield(get_tree().create_timer(1.0), "timeout")
+	yield(get_tree().create_timer(1.0, false), "timeout")
 	lever.texture = tex("props/lever_up", false)
 
 
@@ -1045,7 +1062,7 @@ func _build_helpers() -> void:
 	if Game.lvl("golem") > 0:
 		golem = NPC.new()
 		golem.setup(_char_frames("golem"))
-		golem.translation = Vector3(3.6, 0, 3.4)
+		golem.translation = GOLEM_POST
 		add_child(golem)
 	if Game.lvl("helper") > 0:
 		helper = NPC.new()
@@ -1103,7 +1120,58 @@ func _new_parcel(i: int):
 	return p
 
 
+# перед перестройкой пункта запоминаем все посылки как есть, чтобы после неё они остались на местах
+func _remember_parcels() -> void:
+	var lst := []
+	for p in parcels:
+		if not is_instance_valid(p) or p.delivered:
+			continue
+		var i: int = CODES.find(p.code)
+		if i < 0:
+			continue
+		var o: Vector3 = p.global_transform.origin
+		lst.append([i, [o.x, o.y, o.z], p.sorted, p in pile, p.in_safe, p.from_portal])
+	var inc := []
+	for p in incoming:
+		if is_instance_valid(p):
+			var i2: int = CODES.find(p.code)
+			if i2 >= 0:
+				inc.append(i2)
+	Game.carry_parcels = {"day": Game.day, "total": total_customers, "list": lst, "incoming": inc}
+
+
+func _restore_parcels() -> bool:
+	var c: Dictionary = Game.carry_parcels
+	Game.carry_parcels = {}
+	if c.empty() or int(c.get("day", -1)) != Game.day or Net.active:
+		return false
+	total_customers = int(c["total"])
+	for e in c["list"]:
+		var p = _new_parcel(int(e[0]))
+		p.translation = Vector3(e[1][0], e[1][1] + 0.02, e[1][2])
+		p.home = p.translation
+		p.sorted = e[2]
+		p.from_portal = e[5]
+		add_child(p)
+		parcels.append(p)
+		if e[3]:
+			pile.append(p)
+		if e[4]:
+			_lock_in_safe(p)
+		else:
+			# место на полке занято этой коробкой
+			for sh in shelves:
+				for sl in sh["slots"].duplicate():
+					if sl.distance_to(p.translation) < 0.25:
+						sh["slots"].erase(sl)
+	for i in c["incoming"]:
+		incoming.append(_new_parcel(int(i)))
+	return true
+
+
 func _spawn_parcels() -> void:
+	if _restore_parcels():
+		return
 	# Какие посылки бывают сегодня
 	var allowed := []
 	var act := active_letters()
@@ -1202,7 +1270,7 @@ func _free_spot(code: String) -> Vector3:
 
 
 func _portal_wave_later(sec: float, n: int) -> void:
-	yield(get_tree().create_timer(sec), "timeout")
+	yield(get_tree().create_timer(sec, false), "timeout")
 	_portal_wave(n)
 
 
@@ -1236,12 +1304,12 @@ func _portal_wave(n: int) -> void:
 		parcels.append(p)
 		p.apply_central_impulse(Vector3(rand_range(0.8, 1.4), 0.5, rand_range(-0.2, 0.2)) * p.mass)
 		Sfx.play_at("whoosh", PORTAL, 0.2, 0.0)
-		yield(get_tree().create_timer(0.45), "timeout")
+		yield(get_tree().create_timer(0.45, false), "timeout")
 
 
 # ---------------------------------------------------------------- customers
 func _spawn_customer_later(sec: float) -> void:
-	yield(get_tree().create_timer(sec), "timeout")
+	yield(get_tree().create_timer(sec, false), "timeout")
 	_spawn_customer()
 
 
@@ -1443,7 +1511,7 @@ func _customer_gone(c) -> void:
 	_refresh_hud()
 	if spawned >= total_customers:
 		if customers.empty():
-			yield(get_tree().create_timer(2.0), "timeout")
+			yield(get_tree().create_timer(2.0, false), "timeout")
 			if customers.empty():
 				_end_shift()
 	else:
@@ -1523,7 +1591,7 @@ func _press_kick(btn) -> void:
 	var spr = kick_buttons.get(slot)
 	if spr:
 		spr.texture = tex("props/button_down", false)
-		get_tree().create_timer(0.35).connect("timeout", self, "_button_up", [spr])
+		get_tree().create_timer(0.35, false).connect("timeout", self, "_button_up", [spr])
 	Sfx.play("kick", 0.0, -2.0)
 	var c = null
 	for w in waiting():
@@ -1590,18 +1658,23 @@ func _thief_grab(c, b) -> void:
 	b.mode = RigidBody.MODE_KINEMATIC
 	c.run_off_with(b)
 	_ring_alarm()
-	if golem:
+	if golem and golem_rest <= 0.0:
 		_flash(tr("ВОР! Голем, держи его!"), 2.0)
 		golem.go([Vector3(4.6, 0, 2.6)], 4.0)
 		golem.say(tr("СТОЯТЬ!"), Color(1, 0.8, 0.4), 2.0)
-		yield(get_tree().create_timer(1.0), "timeout")
+		yield(get_tree().create_timer(1.0, false), "timeout")
 		if is_instance_valid(c) and c.state == "running":
 			golem.pose = "hold"
 			_thief_drop(c, true)
-			yield(get_tree().create_timer(1.5), "timeout")
+			golem_rest = GOLEM_REST
+			yield(get_tree().create_timer(1.5, false), "timeout")
 			if golem:
 				golem.pose = ""
-				golem.go([Vector3(3.6, 0, 3.4)], 2.0)
+				golem.go([GOLEM_POST], 2.0)
+				golem.say(tr("Уф... Голем отдыхает. Следующего лови сам!"), Color(0.8, 0.9, 1.0), 3.0)
+	elif golem:
+		golem.say(tr("Хр-р-р... (отдыхает ещё %d с)") % int(ceil(golem_rest)), Color(0.8, 0.9, 1.0), 2.5)
+		_flash(tr("ВОР! Голем отдыхает — попади в вора коробкой!"), 2.5)
 	else:
 		_flash(tr("ВОР схватил посылку! Попади в него коробкой!"), 2.5)
 
@@ -1784,6 +1857,21 @@ func _on_parcel_exploded(p) -> void:
 	stat("boom")
 	_flash(tr("БАБАХ! Осторожнее со взрывными! -10 монет"), 2.5)
 	_refresh_hud()
+	if p.box_type == "timer" and not p.delivered and not net_client():
+		# бомба с таймером разносит саму себя: посылки больше нет, клиент уходит ни с чем
+		if p in player.stack:
+			player.stack.erase(p)
+		p.held = false
+		p.delivered = true
+		p.mode = RigidBody.MODE_STATIC
+		p.collision_layer = 0
+		var tw2 := create_tween()
+		tw2.tween_property(p, "scale", Vector3.ONE * 0.05, 0.25)
+		tw2.tween_callback(self, "_free_parcel", [p])
+		for c in customers:
+			if is_instance_valid(c) and c.order == p.code and c.state in ["walking_in", "at_counter"]:
+				c._say(tr("Моя посылка... взорвалась?!"), Color(1, 0.4, 0.3), 2.5)
+				c.patience = min(c.patience, 2.5)
 
 
 func _on_parcel_cracked(p) -> void:
@@ -2227,7 +2315,7 @@ func _helper_job(p, c, steal: bool) -> void:
 		stat("helper_steal")
 		helper.pose = "steal"
 		helper.say(tr("Хи-хи... никто не видел"), Color(1, 0.9, 0.5), 2.0)
-		yield(get_tree().create_timer(1.2), "timeout")
+		yield(get_tree().create_timer(1.2, false), "timeout")
 		if is_instance_valid(p):
 			parcels.erase(p)
 			p.stolen = true
@@ -2334,7 +2422,7 @@ func _update_tutorial() -> void:
 	if tut_step == 3 and not Game.tutorial_done:
 		Game.tutorial_done = true
 		Game.save_game()
-		yield(get_tree().create_timer(6.0), "timeout")
+		yield(get_tree().create_timer(6.0, false), "timeout")
 		tut_step = -1
 
 
@@ -2368,6 +2456,7 @@ func _button(parent: Control, text: String, target: String, args := []) -> Butto
 func _open_settings() -> void:
 	var sp = load("res://scripts/settings_panel.gd").new()
 	sp.build(font_big)
+	sp.connect("closed", sp, "queue_free")
 	pause_panel.get_parent().add_child(sp)
 
 
@@ -2376,6 +2465,9 @@ func relang() -> bool:
 	if is_open or Net.active or Game.mode == "chaos" or carrying:
 		return false
 	Game.phase = "closed"
+	_remember_parcels()
+	# после перезагрузки игрок остаётся там же, где стоял
+	Game.set_meta("respawn", [player.global_transform.origin, player.rotation.y, player.cam.rotation.x])
 	Game.save_game()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -2556,6 +2648,7 @@ func _buy_decor(id: String) -> void:
 		_deliver_decor(id)
 	elif vinyl_disc:
 		_play_music()
+		_vinyl_skin()
 	Sfx.play("coin", 0.05, 0.0)
 	_refresh_shop()
 
@@ -2750,10 +2843,15 @@ func _on_look_changed(t: String) -> void:
 
 func _process(_delta: float) -> void:
 	_update_carry()
+	if golem_rest > 0.0 and not get_tree().paused:
+		golem_rest -= _delta
+		if golem_rest <= 0.0 and golem and is_open:
+			golem.say(tr("Голем снова на посту!"), Color(1, 0.8, 0.4), 2.0)
 	_update_tips(_delta)
 	_update_decor(_delta)
 	_update_tutorial()
 	_update_tut_arrow()
+	_update_new_marks()
 	_update_maga(_delta)
 	if Pad.active != _pad_was:
 		_pad_was = Pad.active
@@ -2888,7 +2986,7 @@ func _flash(t: String, dur: float) -> void:
 	_flash_id += 1
 	var id := _flash_id
 	hud_center.text = Pad.prompt(t)
-	yield(get_tree().create_timer(dur), "timeout")
+	yield(get_tree().create_timer(dur, false), "timeout")
 	if id == _flash_id:
 		hud_center.text = ""
 
@@ -2921,7 +3019,12 @@ func _begin_shift() -> void:
 		if ResourceLoader.exists(ep):
 			var ei := TextureRect.new()
 			ei.texture = load(ep)
-			ei.rect_position = Vector2(604, 24)
+			# иконка слева от надписи события, чтобы не налезать на задания
+			ei.expand = true
+			ei.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ei.rect_size = Vector2(20, 20)
+			var tw: float = hud_event.get_font("font").get_string_size(hud_event.text).x
+			ei.rect_position = Vector2(632 - tw - 24, 5)
 			hud_event.get_parent().add_child(ei)
 	if Game.mode == "career" and Game.day > 1 and (Game.day - 1) % 5 == 0:
 		hint = tr("Новый район!") + " " + tr(Game.district()["name"])
@@ -2964,9 +3067,17 @@ func _build_closed_props() -> void:
 	lt.shaded = false
 	_clickable(lt, Vector3(0.36, 0.3, 0.3), tr("[ЛКМ/E] Ноутбук: магазин улучшений и декора"), "_open_laptop")
 	# раскладушка между стеллажами
-	var cot := prop("cot", Vector3(0.75, 0.0, -5.05), 0, 1.1)
-	solid(Vector3(1.85, 0.62, 0.68), Vector3(0.75, 0.31, -5.05), null)
-	_clickable(cot, Vector3(0.98, 0.52, 0.4), tr("[ЛКМ/E] Раскладушка: сохраниться и выйти в меню"), "_sleep")
+	# раскладушку можно переставлять: изголовье — спать, ноги — переставить
+	var cr := _movable("cot", Vector3(0.75, 0.0, -5.05))
+	cr.set_meta("ext", Vector3(0.95, 0, 0.36))
+	cr.set_meta("staff", true)
+	var cot: Sprite3D = _adopt(cr, prop("cot", Vector3.ZERO, 0, 1.1))
+	cot.double_sided = true  # сзади тоже видно, а не пустота
+	_adopt(cr, solid(Vector3(1.85, 0.62, 0.68), Vector3(0, 0.31, 0), null))
+	var sb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: сохраниться и выйти в меню"), "_sleep")
+	sb.translation = Vector3(0.5, 0.32, 0)
+	var mb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)"), "_pick_decor")
+	mb.translation = Vector3(-0.5, 0.32, 0)
 	# доска объявлений над ларём
 	var bd := prop("board", Vector3(6.88, 1.45, -3.2), -PI / 2, 0.75)
 	_clickable(bd, Vector3(0.5, 0.36, 0.05), tr("[ЛКМ/E] Доска объявлений: задания, отзывы, район"), "_read_board")
@@ -2986,6 +3097,7 @@ func _enter_closed() -> void:
 		if tut_step >= 10:
 			_tut_arrow_at(sign_spr.translation + Vector3(0, 0.6, -0.15))
 	hud_event.text = tr("ПУНКТ ЗАКРЫТ")
+	_announce_new()
 	if story:
 		story.call_deferred("on_closed")
 	if Net.active:
@@ -3055,6 +3167,8 @@ func _close_laptop() -> void:
 	if structural_bought:
 		# стены, окна, стеллажи меняются: перестраиваем пункт (остаёмся закрытыми)
 		Game.phase = "closed"
+		if not Net.active:
+			_remember_parcels()
 		Game.save_game()
 		get_tree().reload_current_scene()
 
@@ -3122,6 +3236,7 @@ func _ring_desk(b) -> void:
 		_spawn_customer()
 
 
+const ANY_DECOR := ["gumball"]  # и на пол, и на стойку/стол
 const SURFACE_DECOR := ["vinyl", "trophy", "mouse_queen", "fishbowl", "piggy", "snowglobe", "candle"]  # ставятся только на стол/стойку, остальное — на пол
 
 
@@ -3129,20 +3244,27 @@ func _pick_decor(b) -> void:
 	if is_open:
 		_flash(tr("Переставлять декор можно, когда пункт закрыт."), 1.5)
 		return
-	if net_client():
-		_flash(tr("Переставляет хост."), 1.5)
-		return
 	if carrying or player.held:
 		return
 	var root: Spatial = b.get_parent()
 	carrying = root
 	carry_shelf = -1
-	carry_kind = "surface" if str(root.get_meta("key")) in SURFACE_DECOR else "floor"
+	var key := str(root.get_meta("key"))
+	carry_kind = "surface" if key in SURFACE_DECOR else ("any" if key in ANY_DECOR else "floor")
 	carry_from = root.global_transform.origin
+	carry_from_rot = int(round(root.rotation.y / (PI / 2)))
 	ui_block = true
 	_set_root_layers(root, true)
 	carry_net_t = 0.0
-	_flash(tr("Наведи, куда поставить, и кликни. ПКМ — отмена.") if carry_kind == "floor" else tr("Это ставится на стол или стойку. ПКМ — отмена."), 2.5)
+	# коробки в клетке едут вместе с ней
+	carry_parcels = []
+	if root == cage_root and cage_area:
+		for q in cage_area.get_overlapping_bodies():
+			if q in parcels and not q.held:
+				q.mode = RigidBody.MODE_KINEMATIC
+				q.set_meta("cage_off", root.global_transform.basis.xform_inv(q.global_transform.origin - root.global_transform.origin))
+				carry_parcels.append(q)
+	_flash(tr("Это ставится на стол или стойку. R — повернуть, ПКМ — отмена.") if carry_kind == "surface" else tr("Наведи, куда поставить, и кликни. R — повернуть, ПКМ — отмена."), 2.5)
 
 
 func _pick_shelf(b) -> void:
@@ -3172,7 +3294,7 @@ func _pick_shelf(b) -> void:
 			if abs(o.x) < 2.3 and abs(o.z) < 0.45 and o.y > 0.05 and o.y < 2.4:
 				q.mode = RigidBody.MODE_KINEMATIC
 				carry_parcels.append(q)
-	_flash(tr("Наведи на пол склада и кликни. Нужен проход с обеих сторон. R — повернуть, ПКМ — отмена."), 3.5)
+	_flash(tr("Наведи на пол склада и кликни. Прилипает к стенам и соседям, но с одной стороны нужен проход. R — повернуть, ПКМ — отмена."), 3.5)
 
 
 func shelf_center(si: int) -> Vector3:
@@ -3234,7 +3356,10 @@ func _turn_shelf(si: int) -> void:
 
 
 func _rotate_carried() -> void:
-	_turn_shelf(carry_shelf)
+	if carry_kind == "shelf":
+		_turn_shelf(carry_shelf)
+	else:
+		carrying.rotation.y = wrapf(carrying.rotation.y + PI / 2, -PI, PI)
 	Sfx.play("thud", 0.1, -10.0)
 
 
@@ -3258,32 +3383,109 @@ func _move_shelf(si: int, to: Vector3) -> void:
 			q.global_transform.origin += dl
 
 
-# можно ли поставить стеллаж: только склад (за стойкой), не в стену и не впритык — с проходом
-func _shelf_ok(si: int, c: Vector3) -> bool:
-	var rr: int = shelf_units[si]["r"]
-	var hx := 2.2 if rr == 0 else 0.35
-	var hz := 0.35 if rr == 0 else 2.2
-	if c.z + hz > -2.55 or abs(c.x) + hx > (6.6 if rr == 0 else 5.95):
-		return false
-	var space := get_world().direct_space_state
+const SHELF_HX := 2.24  # половина длины стеллажа (со стойками)
+const SHELF_HZ := 0.39  # половина глубины
+
+
+func _shelf_half(rr: int) -> Vector2:
+	return Vector2(SHELF_HX, SHELF_HZ) if rr == 0 else Vector2(SHELF_HZ, SHELF_HX)
+
+
+func _wh_back_z() -> float:
+	return -10.9 if Game.lvl("expand") > 0 else -5.5
+
+
+# прилипание: к стенам склада и вплотную к соседним стеллажам (в ряд или спина к спине)
+func _shelf_snap(si: int, c: Vector3) -> Vector3:
+	var h := _shelf_half(shelf_units[si]["r"])
+	var sn := 0.35
+	var ix := 6.9
+	if c.x + h.x > ix - sn:
+		c.x = ix - h.x
+	if c.x - h.x < -ix + sn:
+		c.x = -ix + h.x
+	if c.z - h.y < _wh_back_z() + sn:
+		c.z = _wh_back_z() + h.y
+	for k in shelf_units.size():
+		if k == si:
+			continue
+		var u: Dictionary = shelf_units[k]
+		var o: Vector3 = u["c"]
+		var h2 := _shelf_half(u["r"])
+		var dx: float = c.x - o.x
+		var dz: float = c.z - o.z
+		if abs(dz) < h.y + h2.y - 0.05:
+			var gap: float = abs(dx) - (h.x + h2.x)
+			if gap < sn:
+				c.x = o.x + sign(dx if dx != 0.0 else 1.0) * (h.x + h2.x)
+				if abs(dz) < 0.3:
+					c.z = o.z  # ровно в ряд
+		elif abs(dx) < h.x + h2.x - 0.05:
+			var gap2: float = abs(dz) - (h.y + h2.y)
+			if gap2 < sn:
+				c.z = o.z + sign(dz if dz != 0.0 else 1.0) * (h.y + h2.y)
+				if abs(dx) < 0.3:
+					c.x = o.x
+	return c
+
+
+func _box_free(center: Vector3, ext: Vector3, si: int) -> bool:
 	var q := PhysicsShapeQueryParameters.new()
 	var bx := BoxShape.new()
-	bx.extents = Vector3(2.25, 1.0, 0.35 + 0.6) if rr == 0 else Vector3(0.35 + 0.6, 1.0, 2.25)
+	bx.extents = ext
 	q.set_shape(bx)
-	q.transform = Transform(Basis(), c + Vector3(0, 1.2, 0))
+	q.transform = Transform(Basis(), center)
 	q.collision_mask = 1
-	for r in space.intersect_shape(q, 16):
+	for r in get_world().direct_space_state.intersect_shape(q, 16):
 		var col = r["collider"]
 		if col is StaticBody and not (col.has_meta("shelf") and int(col.get_meta("shelf")) == si):
-			if "--shelftest" in OS.get_cmdline_args():
+			if "--shelftest" in OS.get_cmdline_args() or "--cooptest" in OS.get_cmdline_args():
 				print("shelf blocked by ", col.name, " at ", col.global_transform.origin)
 			return false
+	return true
+
+
+# можно ли поставить стеллаж: только склад (за стойкой), не внутрь стен и мебели;
+# к стене или к другому стеллажу — можно, но хотя бы с одной длинной стороны нужен проход
+func _shelf_ok(si: int, c: Vector3) -> bool:
+	var rr: int = shelf_units[si]["r"]
+	var h := _shelf_half(rr)
+	if c.z + h.y > -2.55 or abs(c.x) + h.x > 6.92 or c.z - h.y < _wh_back_z() - 0.02:
+		return false
+	# само место: чуть меньше габарита, чтобы впритык к стене/соседу проходило
+	if not _box_free(c + Vector3(0, 1.2, 0), Vector3(h.x - 0.03, 1.0, h.y - 0.03), si):
+		return false
+	for k in shelf_units.size():
+		if k != si:
+			var o: Vector3 = shelf_units[k]["c"]
+			var h2 := _shelf_half(shelf_units[k]["r"])
+			if abs(c.x - o.x) < h.x + h2.x - 0.03 and abs(c.z - o.z) < h.y + h2.y - 0.03:
+				return false
+	# проход 0.6 м хотя бы с одной длинной стороны (и он внутри склада)
+	var aisle := false
+	for sd in [-1.0, 1.0]:
+		var off := Vector3(0, 0, sd * (h.y + 0.33)) if rr == 0 else Vector3(sd * (h.x + 0.33), 0, 0)
+		var ext := Vector3(h.x - 0.1, 0.8, 0.3) if rr == 0 else Vector3(0.3, 0.8, h.y - 0.1)
+		var ac: Vector3 = c + off
+		if abs(ac.x) + ext.x > 6.9 or ac.z - ext.z < _wh_back_z():
+			continue
+		var blocked := false
+		for k in shelf_units.size():
+			if k != si:
+				var o2: Vector3 = shelf_units[k]["c"]
+				var h3 := _shelf_half(shelf_units[k]["r"])
+				if abs(ac.x - o2.x) < ext.x + h3.x and abs(ac.z - o2.z) < ext.z + h3.y:
+					blocked = true
+		if not blocked and _box_free(ac + Vector3(0, 1.0, 0), ext, si):
+			aisle = true
+	if not aisle:
+		return false
 	var pp: Vector3 = player.global_transform.origin - c
-	if abs(pp.x) < hx + 0.4 and abs(pp.z) < hz + 0.4:
+	if abs(pp.x) < h.x + 0.3 and abs(pp.z) < h.y + 0.3:
 		return false  # не накатывать стеллаж на себя
 	if mirror:
 		var mp: Vector3 = mirror.global_transform.origin
-		if abs(c.x - mp.x) < hx + 0.6 and abs(c.z - mp.z) < hz + 0.9:
+		if abs(c.x - mp.x) < h.x + 0.6 and abs(c.z - mp.z) < h.y + 0.9:
 			return false
 	return true
 
@@ -3294,25 +3496,62 @@ func _decor_ok(hit: Dictionary) -> bool:
 	var col = hit["collider"]
 	if hit["normal"].y < 0.7 or col is RigidBody:
 		return false
-	if carry_kind == "floor":
-		if p.y > 0.1:
-			return false
-	else:
+	var on_floor := p.y < 0.1
+	if carry_kind == "floor" and not on_floor:
+		return false
+	if carry_kind == "surface" or (carry_kind == "any" and not on_floor):
 		if p.y < 0.5 or p.y > 2.0 or col.has_meta("shelf"):
 			return false
+	var big := carry_kind != "surface"
+	if carrying.has_meta("staff") and (p.z > -0.6 or p.z < _wh_back_z() + 0.1):
+		return false  # сейф, клетка, раскладушка — только по нашу сторону стойки
+	var ext = carrying.get_meta("ext") if carrying.has_meta("ext") else null
+	var me := Vector2(ext.x, ext.z) if ext is Vector3 else Vector2(0.25, 0.25)
 	for m in movables:
-		if m != carrying and is_instance_valid(m) and m.global_transform.origin.distance_to(p) < (0.55 if carry_kind == "floor" else 0.3):
+		if m == carrying or not is_instance_valid(m):
+			continue
+		var mp: Vector3 = m.global_transform.origin
+		if m.has_meta("ext") or ext is Vector3:
+			# габариты: прямоугольники с учётом поворота на 90°
+			var a := _foot(carrying, me)
+			var oe = m.get_meta("ext") if m.has_meta("ext") else Vector3(0.22, 0, 0.22)
+			var b := _foot(m, Vector2(oe.x, oe.z))
+			if abs(mp.y - p.y) < 0.5 and abs(mp.x - p.x) < a.x + b.x - 0.02 and abs(mp.z - p.z) < a.y + b.y - 0.02:
+				return false
+		elif mp.distance_to(p) < (0.55 if on_floor and big else 0.3):
 			return false
 	var q := PhysicsShapeQueryParameters.new()
-	var sp := SphereShape.new()
-	sp.radius = 0.25 if carry_kind == "floor" else 0.1
+	var sp: Shape
+	if ext is Vector3:
+		var bs := BoxShape.new()
+		var f := _foot(carrying, me)
+		bs.extents = Vector3(f.x - 0.02, 0.25, f.y - 0.02)
+		sp = bs
+		q.transform = Transform(Basis(), p + Vector3(0, 0.31, 0))
+	else:
+		var ss := SphereShape.new()
+		ss.radius = 0.25 if on_floor and big else (0.16 if big else 0.1)
+		sp = ss
+		q.transform = Transform(Basis(), p + Vector3(0, ss.radius + 0.06, 0))
 	q.set_shape(sp)
-	q.transform = Transform(Basis(), p + Vector3(0, sp.radius + 0.06, 0))
 	q.collision_mask = 1
 	for r in get_world().direct_space_state.intersect_shape(q, 8):
 		if r["collider"] is StaticBody:
 			return false
 	return true
+
+
+# верх стойки: коллизия на 0.95, а видимая столешница (и золотая отделка) выше — ставим на видимую
+func surface_y(p: Vector3) -> float:
+	if abs(p.z) < 0.46 and p.y > 0.9 and p.y < 1.06:
+		return 1.017 if Game.decor.has("gold") else 1.0
+	return p.y
+
+
+# габарит на полу с учётом поворота корня (0/90/180/270°)
+func _foot(root: Spatial, e: Vector2) -> Vector2:
+	var quarter := int(round(root.rotation.y / (PI / 2))) % 2
+	return Vector2(e.y, e.x) if quarter != 0 else e
 
 
 func _set_root_layers(root: Node, off: bool) -> void:
@@ -3353,7 +3592,7 @@ func _update_carry() -> void:
 		return
 	var p: Vector3 = hit["position"]
 	if carry_kind == "shelf":
-		var c := Vector3(stepify(p.x, 0.5), 0, stepify(p.z, 0.25))
+		var c := _shelf_snap(carry_shelf, Vector3(stepify(p.x, 0.25), 0, stepify(p.z, 0.25)))
 		carry_ok = hit["normal"].y > 0.7 and p.y < 0.1 and _shelf_ok(carry_shelf, c)
 		if carry_ok:
 			_move_shelf(carry_shelf, c)
@@ -3362,49 +3601,112 @@ func _update_carry() -> void:
 		carry_marker.global_transform.origin = (c if carry_ok else p) + Vector3(0, 0.02, 0)
 	else:
 		carry_ok = _decor_ok(hit)
+		p.y = surface_y(p)
 		if carry_ok:
 			carrying.global_transform.origin = p
-		carry_marker.scale = Vector3(1, 1, 1) if carry_kind == "floor" else Vector3(0.6, 1, 0.6)
+		_carry_follow()
+		carry_marker.scale = Vector3(0.6, 1, 0.6) if carry_kind == "surface" or p.y > 0.1 else Vector3(1, 1, 1)
 		carry_marker.global_transform.origin = p + Vector3(0, 0.015, 0)
 	carry_marker.visible = true
 	carry_marker.material_override.albedo_color = Color(0.3, 1.0, 0.4, 0.45) if carry_ok else Color(1.0, 0.25, 0.2, 0.55)
-	if Net.active and Net.is_host:
+	if Net.active:
 		carry_net_t -= get_process_delta_time()
 		if carry_net_t <= 0.0:
 			carry_net_t = 0.07
 			_send_carry(false)
 
 
+func _carry_follow() -> void:
+	if carry_kind == "shelf" or carrying == null:
+		return
+	for q in carry_parcels:
+		if is_instance_valid(q) and q.has_meta("cage_off"):
+			q.global_transform.origin = carrying.global_transform.origin + carrying.global_transform.basis.xform(q.get_meta("cage_off"))
+
+
 # кооп: напарники видят, как хост несёт декор или стеллаж
 func _send_carry(final: bool) -> void:
-	if not (Net.active and Net.is_host) or carrying == null:
+	if not Net.active or carrying == null:
 		return
 	var kind := "shelf" if carry_kind == "shelf" else "decor"
 	var id = carry_shelf if kind == "shelf" else str(carrying.get_meta("key"))
 	var pos: Vector3 = shelf_units[carry_shelf]["c"] if kind == "shelf" else carrying.global_transform.origin
-	var rr: int = shelf_units[carry_shelf]["r"] if kind == "shelf" else 0
-	if final:
+	var rr: int = shelf_units[carry_shelf]["r"] if kind == "shelf" else int(round(carrying.rotation.y / (PI / 2)))
+	if not Net.is_host:
+		# напарник тоже переставляет: шлёт хосту, хост применяет и раздаёт всем
+		if final:
+			rpc_id(1, "net_req_carry", kind, id, pos, rr, true)
+		else:
+			rpc_unreliable_id(1, "net_req_carry", kind, id, pos, rr, false)
+	elif final:
 		rpc("net_carry", kind, id, pos, rr)
 	else:
 		rpc_unreliable("net_carry", kind, id, pos, rr)
 
 
+remote func net_req_carry(kind: String, id, pos: Vector3, rr: int, final: bool) -> void:
+	if not Net.is_host or is_open:
+		return
+	var from := get_tree().get_rpc_sender_id()
+	_apply_carry(kind, id, pos, rr, true)
+	for pid in Net.peers:
+		if int(pid) != from:
+			if final:
+				rpc_id(int(pid), "net_carry", kind, id, pos, rr)
+			else:
+				rpc_unreliable_id(int(pid), "net_carry", kind, id, pos, rr)
+	if final:
+		Game.save_game()
+
+
 remote func net_carry(kind: String, id, pos: Vector3, rr: int) -> void:
 	if get_tree().get_rpc_sender_id() != 1:
 		return
+	_apply_carry(kind, id, pos, rr, false)
+
+
+# коробки, стоящие на стеллаже si
+func _shelf_parcels(si: int) -> Array:
+	var out := []
+	var u: Dictionary = shelf_units[si]
+	for q in parcels:
+		if is_instance_valid(q) and not q.held and not q.delivered:
+			var o: Vector3 = q.global_transform.origin - u["c"]
+			if u["r"] == 1:
+				o = Vector3(o.z, o.y, o.x)
+			if abs(o.x) < 2.3 and abs(o.z) < 0.45 and o.y > 0.05 and o.y < 2.4:
+				out.append(q)
+	return out
+
+
+func _apply_carry(kind: String, id, pos: Vector3, rr: int, move_parcels: bool) -> void:
 	if kind == "shelf":
 		var si := int(id)
 		if si < 0 or si >= shelf_units.size():
 			return
+		var keep := carry_parcels
+		if move_parcels and carry_shelf != si:
+			carry_parcels = _shelf_parcels(si)  # на хосте коробки едут вместе со стеллажом напарника
 		if shelf_units[si]["r"] != rr:
 			_turn_shelf(si)
 		_move_shelf(si, pos)
+		if move_parcels and carry_shelf != si:
+			for q in carry_parcels:
+				if is_instance_valid(q):
+					q.sleeping = false
+			carry_parcels = keep
 		Game.shelf_pos[str(si)] = [pos.x, pos.z, rr]
 	else:
 		for m in movables:
 			if is_instance_valid(m) and str(m.get_meta("key")) == str(id):
+				if move_parcels and m == cage_root and cage_area and m != carrying:
+					var dl: Vector3 = pos - m.global_transform.origin
+					for q in cage_area.get_overlapping_bodies():
+						if q in parcels and not q.held:
+							q.global_transform.origin += dl
 				m.global_transform.origin = pos
-				Game.decor_pos[str(id)] = [pos.x, pos.y, pos.z]
+				m.rotation.y = rr * PI / 2
+				Game.decor_pos[str(id)] = [pos.x, pos.y, pos.z, m.rotation.y]
 
 
 func _drop_carry(cancel: bool) -> void:
@@ -3421,7 +3723,7 @@ func _drop_carry(cancel: bool) -> void:
 				nd.collision_layer = nd.get_meta("layer_was")
 		for q in carry_parcels:
 			if is_instance_valid(q):
-				q.mode = RigidBody.MODE_RIGID
+				q.mode = RigidBody.MODE_KINEMATIC if net_client() else RigidBody.MODE_RIGID
 				q.linear_velocity = Vector3.ZERO
 				q.sleeping = false
 		carry_parcels = []
@@ -3435,8 +3737,16 @@ func _drop_carry(cancel: bool) -> void:
 	else:
 		if cancel:
 			carrying.global_transform.origin = carry_from
+			carrying.rotation.y = carry_from_rot * PI / 2
+		_carry_follow()
+		for q in carry_parcels:
+			if is_instance_valid(q):
+				q.mode = RigidBody.MODE_KINEMATIC if net_client() else RigidBody.MODE_RIGID
+				q.linear_velocity = Vector3.ZERO
+				q.sleeping = false
+		carry_parcels = []
 		var p: Vector3 = carrying.global_transform.origin
-		Game.decor_pos[carrying.get_meta("key")] = [p.x, p.y, p.z]
+		Game.decor_pos[carrying.get_meta("key")] = [p.x, p.y, p.z, carrying.rotation.y]
 		_set_root_layers(carrying, false)
 		_send_carry(true)
 	carrying = null
@@ -3528,7 +3838,7 @@ func _tip(id: String) -> void:
 
 
 func _tip_later(id: String, sec: float) -> void:
-	yield(get_tree().create_timer(sec), "timeout")
+	yield(get_tree().create_timer(sec, false), "timeout")
 	_tip(id)
 
 
@@ -3649,10 +3959,10 @@ func _refresh_tasks() -> void:
 func _build_safe() -> void:
 	if not (Game.day >= 4 or Game.mode == "chaos"):
 		return
-	var sf := Spatial.new()
-	sf.translation = SAFE
-	sf.rotation.y = -PI / 2  # дверцей в комнату
-	add_child(sf)
+	var sf := _movable("safe", SAFE, -PI / 2)  # дверцей в комнату
+	sf.set_meta("ext", Vector3(0.36, 0, 0.32))
+	sf.set_meta("staff", true)
+	safe_root = sf
 	var metal: Material = mat("env_metal", 1.0, Color(0.6, 0.6, 0.65))
 	var W := 0.7
 	var H := 0.8
@@ -3678,6 +3988,8 @@ func _build_safe() -> void:
 		var b := _clickable(dg, Vector3(0.06, 0.06, 0.03), "", "_safe_dial")
 		b.set_meta("idx", k)
 		safe_digits.append(dg)
+	# ручка перестановки чуть меньше корпуса, чтобы колёсики кода кликались первыми
+	_move_handle(sf, Vector3(0.33, 0.39, 0.27), 0.4)
 	_update_safe_looks()
 
 
@@ -3709,19 +4021,24 @@ func _safe_dial(b) -> void:
 
 func _safe_open(p) -> void:
 	Ach.unlock("ACH_SAFE")
-	Sfx.play_at("lid", SAFE, 0.1, 2.0)
+	Sfx.play_at("lid", safe_pos(), 0.1, 2.0)
 	_flash(tr("Сейф открыт! Ценная посылка %s выпала") % disp(p.code), 2.0)
 	p.in_safe = false
 	p.visible = true
 	p.collision_layer = 8
-	p.global_transform.origin = SAFE + Vector3(-0.7, 0.9, 0)
+	var out: Vector3 = safe_root.global_transform.basis.z if safe_root else Vector3(-1, 0, 0)
+	p.global_transform.origin = safe_pos() + out * 0.7 + Vector3(0, 0.9, 0)
 	p.mode = RigidBody.MODE_RIGID
 	p.sleeping = false
-	p.apply_central_impulse(Vector3(-1.0, 1.0, 0) * p.mass * 0.4)
+	p.apply_central_impulse((out + Vector3(0, 1.0, 0)) * p.mass * 0.4)
 	var tw := create_tween()
 	tw.tween_property(safe_door, "rotation:y", -1.7, 0.3)
 	tw.tween_interval(1.5)
 	tw.tween_property(safe_door, "rotation:y", 0.0, 0.4)
+
+
+func safe_pos() -> Vector3:
+	return safe_root.global_transform.origin if safe_root and is_instance_valid(safe_root) else SAFE
 
 
 func _lock_in_safe(p) -> void:
@@ -3730,7 +4047,7 @@ func _lock_in_safe(p) -> void:
 	p.visible = false
 	p.collision_layer = 0
 	p.mode = RigidBody.MODE_STATIC
-	p.global_transform.origin = SAFE + Vector3(0, 0.4, 0)
+	p.global_transform.origin = safe_pos() + Vector3(0, 0.4, 0)
 	var pin := ""
 	for k in 3:
 		pin += str(randi() % 10)
@@ -3740,9 +4057,10 @@ func _lock_in_safe(p) -> void:
 func _build_cage() -> void:
 	if Game.day < 2 and Game.mode != "chaos":
 		return
-	var cg := Spatial.new()
-	cg.translation = CAGE
-	add_child(cg)
+	var cg := _movable("cage", CAGE)
+	cg.set_meta("ext", Vector3(0.4, 0, 0.4))
+	cg.set_meta("staff", true)
+	cage_root = cg
 	var m := SpatialMaterial.new()
 	m.albedo_texture = tex("env_cage_a", false)
 	m.flags_transparent = false
@@ -3775,6 +4093,9 @@ func _build_cage() -> void:
 	cage_area.add_child(acs)
 	cage_area.translation = Vector3(0, 0.5, 0)
 	cg.add_child(cage_area)
+	# переставить: за верхний край стенок (внутрь клетки кладутся коробки)
+	var hb := _clickable(cg, Vector3(S / 2 + 0.02, 0.03, S / 2 + 0.02), tr("[ЛКМ/E] Клетка: переставить (пока пункт закрыт)"), "_pick_decor")
+	hb.translation = Vector3(0, H + 0.01, 0)
 	# сверху ничего нет: коробки свободно кладутся и достаются
 
 
@@ -3788,11 +4109,14 @@ func _build_decor() -> void:
 
 
 # переставляемый декор: корень, который можно взять в режиме «закрыто»
-func _movable(key: String, def: Vector3) -> Spatial:
+func _movable(key: String, def: Vector3, def_rot := 0.0) -> Spatial:
 	var root := Spatial.new()
 	root.name = "decor_" + key
 	var sp = Game.decor_pos.get(key)
-	root.translation = Vector3(sp[0], sp[1], sp[2]) if sp is Array and sp.size() == 3 else def
+	var at: Vector3 = Vector3(sp[0], sp[1], sp[2]) if sp is Array and sp.size() >= 3 else def
+	at.y = surface_y(at)
+	root.translation = at
+	root.rotation.y = float(sp[3]) if sp is Array and sp.size() >= 4 else def_rot
 	root.set_meta("key", key)
 	add_child(root)
 	movables.append(root)
@@ -3815,6 +4139,10 @@ func _move_handle(root: Spatial, ext: Vector3, y: float) -> void:
 
 const NEW_DECOR_FLOOR := ["lamp", "armchair", "barrel", "bookcase", "cactus", "gumball"]
 const NEW_DECOR_SURFACE := ["fishbowl", "piggy", "snowglobe", "candle"]
+
+
+func w0(id: String) -> float:
+	return {"lamp": 0.22, "armchair": 0.45, "barrel": 0.32, "bookcase": 0.45}.get(id, 0.22)
 
 
 func _cyl(root: Spatial, r_top: float, r_bot: float, h: float, pos: Vector3, m: Material, seg := 10) -> MeshInstance:
@@ -3851,9 +4179,9 @@ func _new_decor(id: String) -> void:
 	var floor_def := {"lamp": Vector3(-6.2, 0, 2.4), "armchair": Vector3(-5.2, 0, 4.0), "bookcase": Vector3(-3.6, 0, 4.35),
 		"barrel": Vector3(6.2, 0, 1.6), "cactus": Vector3(-4.4, 0, 2.9), "gumball": Vector3(6.2, 0, 2.9)}
 	var def: Vector3 = (Vector3(5.95 - idx * 0.4, 0.98, 0.05) if idx < 3 else Vector3(-4.0, 0.98, 0.05)) if surface else floor_def.get(id, Vector3(-3.6 + idx * 0.9, 0, -2.6))
-	var r := _movable(id, def)
-	if id in ["bookcase", "armchair"]:
-		r.rotation.y = PI  # лицом к стойке
+	var r := _movable(id, def, PI if id in ["bookcase", "armchair"] else 0.0)  # шкаф и кресло лицом к стойке
+	if not surface:
+		r.set_meta("ext", Vector3(w0(id), 0, w0(id)))
 	var wood: Material = mat("env_wood", 0.8, Color(0.5, 0.34, 0.24))
 	var dark: Material = mat("env_wood", 0.8, Color(0.3, 0.2, 0.14))
 	var h := 0.6
@@ -3985,6 +4313,7 @@ func _decor_item(id: String) -> void:
 			cm.radial_segments = 16
 			dm.mesh = cm
 			dm.material_override = unshaded(Color(0.06, 0.06, 0.07))
+			dm.name = "disc"
 			vinyl_disc.add_child(dm)
 			var lab := MeshInstance.new()
 			var lm := CylinderMesh.new()
@@ -3994,11 +4323,22 @@ func _decor_item(id: String) -> void:
 			lm.radial_segments = 10
 			lab.mesh = lm
 			lab.material_override = unshaded(Color(0.85, 0.2, 0.2))
+			lab.name = "label"
 			vinyl_disc.add_child(lab)
 			var mark := deco(Vector3(0.02, 0.018, 0.08), Vector3.ZERO, unshaded(Color(0.9, 0.85, 0.7)))
 			remove_child(mark)
+			mark.name = "mark"
 			vinyl_disc.add_child(mark)
 			mark.translation = Vector3(0, 0.0, 0.09)
+			# картинка пластинки (своя у каждой купленной) лежит на диске
+			var art := Sprite3D.new()
+			art.name = "art"
+			art.rotation.x = -PI / 2
+			art.translation = Vector3(0, 0.0095, 0)
+			art.shaded = false
+			art.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			vinyl_disc.add_child(art)
+			_vinyl_skin()
 			_adopt(r, deco(Vector3(0.02, 0.02, 0.24), Vector3(0.16, 0.82, -0.04), unshaded(Color(0.75, 0.75, 0.8))))
 			var body := _clickable(vinyl_disc, Vector3(0.22, 0.04, 0.2), "", "_vinyl_click")
 			body.translation = Vector3(0, 0.03, 0)
@@ -4064,6 +4404,26 @@ func _records() -> Array:
 	return out
 
 
+# что сейчас стоит на проигрывателе: у купленных пластинок своя картинка, у джаза золотой лейбл,
+# обычная музыка — лейбл цвета нашей коробки
+func _vinyl_skin() -> void:
+	if not vinyl_disc or not is_instance_valid(vinyl_disc):
+		return
+	var art: Sprite3D = vinyl_disc.get_node("art")
+	var ip := "res://assets/decor/icon_%s.png" % Game.record
+	var has_art := Game.record != "" and ResourceLoader.exists(ip)
+	if has_art:
+		var t: Texture = load(ip)
+		t.flags = 0
+		art.texture = t
+		art.pixel_size = 0.31 / float(t.get_width())
+	art.visible = has_art
+	for n in ["disc", "label", "mark"]:
+		vinyl_disc.get_node(n).visible = not has_art
+	var lc := Color(0.85, 0.62, 0.32) if Game.record == "" else Color(0.95, 0.75, 0.25)
+	vinyl_disc.get_node("label").material_override = unshaded(lc)
+
+
 func _vinyl_look(body) -> void:
 	var cur := ""
 	for r in _records():
@@ -4081,6 +4441,7 @@ func _vinyl_click(b) -> void:
 	Game.record = recs[(idx + 1) % recs.size()][0]
 	Game.save_game()
 	_play_music()
+	_vinyl_skin()
 	Sfx.play_at("tick", b.global_transform.origin, 0.1, 0.0)
 	_vinyl_look(b)
 	hud_hint.text = b.get_meta("look")
@@ -4433,6 +4794,17 @@ func _net_tick(delta: float) -> void:
 					b.global_transform.origin = av.hold_point() + Vector3.UP * h
 					h += b.size.y + 0.02
 	else:
+		# у гостя: фигурка «держит», если возле её рук есть коробка
+		for id in avatars:
+			var av2 = avatars[id]
+			if av2 and is_instance_valid(av2) and av2.doll:
+				var hp: Vector3 = av2.hold_point()
+				var c := false
+				for p in parcels:
+					if is_instance_valid(p) and not p.delivered and p.global_transform.origin.distance_to(hp) < 0.5:
+						c = true
+						break
+				av2.doll.carrying = c
 		# плавно двигаем коробки к позициям от хоста
 		for p in parcels:
 			if is_instance_valid(p) and p.has_meta("net_to") and not p in player.stack:
@@ -4452,6 +4824,9 @@ func _avatar(id: int):
 
 
 func press_anim() -> void:
+	# своё отражение в зеркале тоже тянет руку
+	if mirror and is_instance_valid(mirror) and mirror.doll:
+		mirror.doll.press_t = 0.45
 	if Net.active:
 		rpc("net_press")
 
@@ -4776,6 +5151,21 @@ func _test11() -> void:
 	get_tree().quit()
 
 
+# для проверок: --look=px,pz,tx,ty,tz;px,pz,... — снимки look_0.png, look_1.png...
+func _look_shots(spec: String) -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(2.0), "timeout")
+	_flash("", 0.01)
+	var i := 0
+	for one in spec.split(";"):
+		var v: PoolRealArray = PoolRealArray(Array(one.split(",")))
+		_look_at_point(Vector3(v[0], 0.05, v[1]), Vector3(v[2], v[3], v[4]))
+		yield(get_tree().create_timer(0.6), "timeout")
+		_save(dir + "/look_%d.png" % i)
+		i += 1
+	get_tree().quit()
+
+
 func _look_at_point(pos: Vector3, target: Vector3) -> void:
 	player.global_transform.origin = pos
 	var d: Vector3 = target - (pos + Vector3(0, 1.6, 0))
@@ -4816,7 +5206,7 @@ func _test12() -> void:
 	print("plant built: ", tr_root != null)
 	# перестановка
 	_pick_decor(tr_root.get_child(tr_root.get_child_count() - 1))
-	_look_at_point(Vector3(0, 0.05, -2.0), Vector3(0.5, 0.98, -0.1))
+	_look_at_point(Vector3(0, 0.05, -2.0), Vector3(1.2, 0.0, -1.2))
 	yield(get_tree().create_timer(0.3), "timeout")
 	ui_click(null)
 	print("plant moved to ", tr_root.global_transform.origin, " saved=", Game.decor_pos.get("plant2"))
@@ -4933,6 +5323,50 @@ func _relangtest() -> void:
 	get_tree().quit()
 
 
+# ---- новое на складе (клетка, сейф...): один раз сообщаем и ставим зелёную стрелку над ним
+var new_marks := []
+
+
+func _announce_new() -> void:
+	if Game.mode != "career":
+		return
+	var names := []
+	for it in [["new_cage", cage_root, tr("клетка для живых посылок и мимиков")], ["new_safe", safe_root, tr("сейф для ценных посылок")]]:
+		var root = it[1]
+		if root == null or not is_instance_valid(root) or it[0] in Game.seen_kinds:
+			continue
+		Game.seen_kinds.append(it[0])
+		names.append(it[2])
+		var m := Sprite3D.new()
+		m.texture = tex("ui/tut_arrow", false)
+		m.pixel_size = 0.4 / m.texture.get_height()
+		m.billboard = SpatialMaterial.BILLBOARD_FIXED_Y
+		m.shaded = false
+		m.no_depth_test = true
+		m.render_priority = 10
+		m.modulate = Color(0.45, 1.0, 0.5)
+		add_child(m)
+		m.set_meta("base", root.global_transform.origin + Vector3(0, 1.3, 0))
+		m.translation = m.get_meta("base")
+		new_marks.append(m)
+	if not names.empty():
+		Sfx.play("coin", 0.05, -4.0)
+		_flash(tr("НОВОЕ НА СКЛАДЕ: %s! Зелёная стрелка покажет, где.") % PoolStringArray(names).join(", "), 6.0)
+
+
+func _update_new_marks() -> void:
+	for m in new_marks.duplicate():
+		if not is_instance_valid(m):
+			new_marks.erase(m)
+			continue
+		var b: Vector3 = m.get_meta("base")
+		m.translation = b + Vector3(0, abs(sin(OS.get_ticks_msec() / 250.0)) * 0.12, 0)
+		var pp: Vector3 = player.global_transform.origin
+		if is_open or Vector2(pp.x - b.x, pp.z - b.z).length() < 1.4:
+			m.queue_free()
+			new_marks.erase(m)
+
+
 # ---- жёлтая стрелка обучения: показывает, куда нажимать
 func _tut_arrow_at(pos) -> void:
 	if pos == null:
@@ -4992,6 +5426,18 @@ func _shelftest() -> void:
 	_aim_at(Vector3(0.0, 0, -3.5), Vector3(0.0, 0.05, -1.5))
 	yield(get_tree().create_timer(0.3), "timeout")
 	print("aim free ok=", carry_ok, " c=", shelf_units[0]["c"])
+	# 2б) к стене и вплотную к соседу — прилипает
+	_aim_at(Vector3(-6.4, 0, -5.2), Vector3(-3.0, 0.05, -3.2))
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("aim wall ok=", carry_ok, " c=", shelf_units[0]["c"])
+	if shelf_units.size() > 1:
+		var o: Vector3 = shelf_units[1]["c"]
+		_aim_at(o + Vector3(-4.6, 0, 0.1), Vector3(o.x - 4.0, 0.05, -2.6))
+		yield(get_tree().create_timer(0.3), "timeout")
+		print("aim neighbour ok=", carry_ok, " c=", shelf_units[0]["c"], " other=", o)
+		_save(dir + "/shelf_snap.png")
+	_aim_at(Vector3(0.0, 0, -3.5), Vector3(0.0, 0.05, -1.5))
+	yield(get_tree().create_timer(0.3), "timeout")
 	_save(dir + "/shelf_carry.png")
 	ui_click(null)
 	yield(get_tree().create_timer(1.0), "timeout")
@@ -5050,6 +5496,60 @@ func _shelftest() -> void:
 	get_tree().quit()
 
 
+func _settings_shot() -> void:
+	yield(get_tree().create_timer(1.5), "timeout")
+	_open_settings()
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(OS.get_environment("SHOT_DIR") + "/settings.png")
+	get_tree().quit()
+
+
+func _movetest() -> void:
+	# сейф, клетка и раскладушка переставляются; коробка в клетке едет с ней
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	_flash("", 0.01)
+	var cp = parcels[0]
+	cp.global_transform.origin = cage_root.global_transform.origin + Vector3(0, 0.3, 0)
+	yield(get_tree().create_timer(1.0), "timeout")
+	for spec in [[cage_root, Vector3(-0.5, 0, -3.0)], [safe_root, Vector3(2.5, 0, -3.0)]]:
+		var root: Spatial = spec[0]
+		var fb := StaticBody.new()
+		root.add_child(fb)
+		_pick_decor(fb)
+		_aim_at(spec[1], spec[1] + Vector3(0, 0.05, 2.0))
+		yield(get_tree().create_timer(0.3), "timeout")
+		if root == safe_root:
+			_rotate_carried()
+			yield(get_tree().create_timer(0.2), "timeout")
+		print("move ", root.get_meta("key"), " ok=", carry_ok, " at=", root.global_transform.origin)
+		ui_click(null)
+		yield(get_tree().create_timer(0.5), "timeout")
+		fb.queue_free()
+	print("cage parcel at ", cp.global_transform.origin, " inside=", cp in cage_area.get_overlapping_bodies())
+	# раскладушка в стену — нельзя, к стене — можно
+	var cot_root: Spatial = null
+	for m in movables:
+		if str(m.get_meta("key")) == "cot":
+			cot_root = m
+	var fb2 := StaticBody.new()
+	cot_root.add_child(fb2)
+	_pick_decor(fb2)
+	_aim_at(Vector3(6.6, 0, -3.5), Vector3(4.0, 0.05, -3.5))
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("cot into wall ok=", carry_ok)
+	_aim_at(Vector3(-2.5, 0, -3.0), Vector3(-2.5, 0.05, -1.2))
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("cot free ok=", carry_ok)
+	ui_click(null)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_look_at_point(Vector3(-0.5, 0.05, -1.4), Vector3(-2.5, 0.3, -4.0))
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/move_all.png")
+	print("decor_pos=", Game.decor_pos)
+	get_tree().quit()
+
+
 func _decortest() -> void:
 	# новый декор у портала: снимок + перенос кресла
 	var dir := OS.get_environment("SHOT_DIR")
@@ -5077,6 +5577,31 @@ func _decortest() -> void:
 	Input.parse_input_event(ev)
 	yield(get_tree().create_timer(0.3), "timeout")
 	print("esc pause closed=", not pause_panel.visible, " paused=", get_tree().paused)
+	get_tree().quit()
+
+
+func _presstest() -> void:
+	# жест «нажать» у каждой расы в зеркале: спереди и сбоку, со шляпой и очками
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	_flash("", 0.01)
+	var mp: Vector3 = mirror.global_transform.origin
+	var k := 0
+	for race in ["human", "goblin", "orc"]:
+		var lk: Dictionary = Settings.look.duplicate()
+		lk["race"] = race
+		lk["hat"] = "postal"
+		lk["face"] = "glasses"
+		mirror.doll.set_look(lk)
+		for turn in [0.0, 0.62]:
+			player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + 1.3)
+			player.rotation.y = turn
+			player.cam.rotation.x = -0.05
+			yield(get_tree().create_timer(0.3), "timeout")
+			press_anim()
+			yield(get_tree().create_timer(0.15), "timeout")
+			_save(dir + "/press_%d.png" % k)
+			k += 1
 	get_tree().quit()
 
 
@@ -5130,7 +5655,7 @@ remote func net_look(l: Dictionary) -> void:
 func _send_look_later() -> void:
 	# всем рассказываем, как выглядим (несколько раз: вдруг кто-то ещё грузится)
 	for k in 3:
-		yield(get_tree().create_timer(1.0 + k * 2.0), "timeout")
+		yield(get_tree().create_timer(1.0 + k * 2.0, false), "timeout")
 		_send_look()
 
 
@@ -5412,16 +5937,34 @@ func _coop_test() -> void:
 		if carrying:
 			_drop_carry(true)
 		print("HOST shelf0 at ", shelf_units[0]["c"])
+		for m in movables:
+			if str(m.get_meta("key")) == "cot":
+				print("HOST cot at ", m.global_transform.origin, " saved=", Game.decor_pos.get("cot"))
 		press_anim()
 		yield(get_tree().create_timer(2.0), "timeout")
 		_flip_sign(null)
 		yield(get_tree().create_timer(2.0), "timeout")
 		print("HOST open=", is_open)
 		yield(get_tree().create_timer(4.0), "timeout")
+		for m in movables:
+			if str(m.get_meta("key")) == "cot":
+				print("HOST cot at ", m.global_transform.origin, " saved=", Game.decor_pos.get("cot"))
 		get_tree().quit()
 	else:
 		for k in 12:
 			yield(get_tree().create_timer(1.0), "timeout")
+			if k == 1:
+				# гость тоже переставляет: раскладушку
+				for m in movables:
+					if str(m.get_meta("key")) == "cot":
+						var fb := StaticBody.new()
+						m.add_child(fb)
+						_pick_decor(fb)
+						_aim_at(Vector3(-2.5, 0, -3.0), Vector3(-2.5, 0.05, -1.2))
+						yield(get_tree().create_timer(0.5), "timeout")
+						print("CLIENT cot ok=", carry_ok)
+						ui_click(null)
+						fb.queue_free()
 			var dp = movables[0].global_transform.origin if not movables.empty() else null
 			print("CLIENT t=%d open=%s shelf0=%s decor=%s parcels=%d" % [k + 1, is_open, shelf_units[0]["c"], dp, parcels.size()])
 			if k == 6:
