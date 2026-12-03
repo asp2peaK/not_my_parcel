@@ -1752,7 +1752,7 @@ func _spawn_customer() -> bool:
 func _char_frames(kind: String) -> Dictionary:
 	var fr := {}
 	for f in ["idle", "happy", "angry", "walk", "walk2", "back", "back_walk", "back_walk2", "run",
-			"hold", "point", "carry", "carry2", "back_carry", "steal"]:
+			"hold", "point", "carry", "carry2", "back_carry", "back_carry2", "steal"]:
 		var path := "res://assets/chars/%s_%s.png" % [kind, f]
 		if ResourceLoader.exists(path):
 			var t: Texture = load(path)

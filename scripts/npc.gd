@@ -88,6 +88,8 @@ func _process(delta: float) -> void:
 		var second := step == 1
 		if base == "carry":
 			f = "carry2" if second and frames.has("carry2") else "carry"
+		elif base == "back_carry":
+			f = "back_carry2" if second and frames.has("back_carry2") else "back_carry"
 		elif base in ["walk", "back_walk"] and frames.has(base):
 			f = base + "2" if second and frames.has(base + "2") else base
 			sprite.flip_h = second and not frames.has(base + "2")
