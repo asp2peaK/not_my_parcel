@@ -6362,18 +6362,22 @@ func _fittest() -> void:
 	if "--new24" in OS.get_cmdline_args():
 		# v0.24: новые шапки и очки, все расы и все ракурсы (3 ракурса подряд на каждую пару)
 		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "monocle"], ["beret", "glasses3d"], ["straw", "monocle"], ["mushroom", "hearts"]]
+	if "--girls" in OS.get_cmdline_args():
+		# v0.25: девушки во всех ракурсах со старыми и новыми вещами
+		looks = [["", ""], ["postal", "glasses"], ["crown", "sunglasses"], ["cowboy", "bowtie"], ["tophat", "hearts"], ["beanie", "mustache"]]
+		mirror.edit["gender"] = "f"
 	for lk in looks:
 		for r in ["human", "goblin", "orc"]:
-			for vv in (3 if "--new24" in OS.get_cmdline_args() else 1):
+			for vv in (3 if "--new24" in OS.get_cmdline_args() or "--girls" in OS.get_cmdline_args() else 1):
 				mirror.edit["race"] = r
 				mirror.edit["hat"] = lk[0]
 				mirror.edit["face"] = lk[1]
-				mirror.view_i = vv if "--new24" in OS.get_cmdline_args() else k % 3
+				mirror.view_i = vv if "--new24" in OS.get_cmdline_args() or "--girls" in OS.get_cmdline_args() else k % 3
 				mirror._refresh()
 				yield(get_tree().create_timer(0.15), "timeout")
 				_save(dir + "/fit_%02d.png" % k)
 				k += 1
-	if "--new24" in OS.get_cmdline_args():
+	if "--new24" in OS.get_cmdline_args() or "--girls" in OS.get_cmdline_args():
 		get_tree().quit()
 		return
 	mirror.edit["race"] = "orc"

@@ -8,6 +8,7 @@ const GW := H * 56.0 / 160.0
 const GH := H * 99.0 / 160.0
 const GLASS_Y := H * (160.0 - 83.5) / 160.0
 
+var gender_icon: TextureRect = null  # значок парня/девушки в строке «Пол»
 var main
 var vp: Viewport
 var cam: Camera
@@ -264,8 +265,13 @@ func open() -> void:
 		a.add_font_override("font", font)
 		a.connect("pressed", self, "_step", [key, -1])
 		row.add_child(a)
+		if key == "gender" and ResourceLoader.exists("res://assets/ui/gender_m.png"):
+			gender_icon = TextureRect.new()
+			gender_icon.rect_min_size = Vector2(20, 20)
+			gender_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			row.add_child(gender_icon)
 		var val := Label.new()
-		val.rect_min_size = Vector2(196, 0)
+		val.rect_min_size = Vector2(196 if key != "gender" or gender_icon == null else 172, 0)
 		val.align = Label.ALIGN_CENTER
 		val.clip_text = true
 		val.add_font_override("font", font)
@@ -359,18 +365,18 @@ func _fit_nudge(dx: int, dy: int, ds: int) -> void:
 	var id := _fit_id()
 	if id == "":
 		return
-	var a: Array = Doll.fit_of(edit["race"], VIEWS[view_i], id)
+	var a: Array = Doll.fit_of(Doll.body_key(edit), VIEWS[view_i], id)
 	a[0] += dx
 	a[1] += dy
 	a[2] = clamp(stepify(a[2] + ds * 0.05, 0.01), 0.4, 2.5)
-	Doll.set_fit(edit["race"], VIEWS[view_i], id, a)
+	Doll.set_fit(Doll.body_key(edit), VIEWS[view_i], id, a)
 	_fit_changed()
 
 
 func _fit_reset() -> void:
 	var id := _fit_id()
 	if id != "":
-		Doll.reset_fit(edit["race"], VIEWS[view_i], id)
+		Doll.reset_fit(Doll.body_key(edit), VIEWS[view_i], id)
 		_fit_changed()
 
 
@@ -437,6 +443,8 @@ func _price(id: String) -> int:
 func _refresh() -> void:
 	rows["race"].text = tr(Doll.RACE_NAMES[edit["race"]])
 	rows["gender"].text = tr(Doll.GENDER_NAMES[edit.get("gender", "m")])
+	if gender_icon:
+		gender_icon.texture = load("res://assets/ui/gender_%s.png" % edit.get("gender", "m"))
 	if edit.get("gender", "m") == "f" and not Doll.has_female(edit["race"]):
 		rows["gender"].text += "*"  # кадров девушки этой расы ещё нет: пока показывается парень
 	rows["skin"].text = "%d / 3" % (int(edit["skin"]) + 1)
@@ -454,7 +462,7 @@ func _refresh() -> void:
 		if id == "":
 			fit_info.text = tr("нет вещи")
 		else:
-			var a: Array = Doll.fit_of(edit["race"], VIEWS[view_i], id)
+			var a: Array = Doll.fit_of(Doll.body_key(edit), VIEWS[view_i], id)
 			fit_info.text = "%d,%d x%.2f" % [a[0], a[1], a[2]]
 	var lk := _cur_locked()
 	if lk == "":

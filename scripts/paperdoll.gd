@@ -57,7 +57,10 @@ static func fits() -> Dictionary:
 
 
 static func fit_of(race: String, view: String, id: String) -> Array:
+	# у девушек («orc_f») своя подгонка, если её сделали в редакторе; иначе берётся как у парня этой расы
 	var a = fits().get("%s/%s/%s" % [race, view, id])
+	if a == null and race.ends_with("_f"):
+		a = fits().get("%s/%s/%s" % [race.trim_suffix("_f"), view, id])
 	if typeof(a) == TYPE_ARRAY and a.size() >= 3:
 		return [float(a[0]), float(a[1]), float(a[2])]
 	return [0.0, 12.0 if id in HATS else 17.0, 1.0]
@@ -299,12 +302,12 @@ func _refresh(force: bool) -> void:
 	var h_id: String = look.get("hat", "")
 	if not h_id in HATS:
 		h_id = ""
-	var hf: Array = fit_of(race, view, h_id)
+	var hf: Array = fit_of(bk, view, h_id)
 	_place(hat, h_id, view, flip, hf[2], cx + hf[0] * sg, H - (top + hf[1]), "bottom")
 	var f: String = look.get("face", "")
 	if view == "back" or not f in FACES or (f in ONE_EYE and view == "side" and flip):
 		f = ""
-	var ff: Array = fit_of(race, view, f)
+	var ff: Array = fit_of(bk, view, f)
 	_place(face, f, view, flip, ff[2], cx + ff[0] * sg, H - (top + ff[1]), "center")
 	headspr.visible = false
 	if down != "":
@@ -427,7 +430,7 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 		var t: Texture = acc_tex(race, id, view)
 		if t == null:
 			continue
-		var a: Array = fit_of(race, view, id)
+		var a: Array = fit_of(bk, view, id)
 		var sz: Vector2 = Vector2(t.get_width(), t.get_height()) * a[2]
 		var p: Vector2 = Vector2(hi["cx"] + a[0] - sz.x / 2.0, top + a[1] - (sz.y if id in HATS else sz.y / 2.0))
 		if a[2] == 1.0:
