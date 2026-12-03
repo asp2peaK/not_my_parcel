@@ -200,6 +200,7 @@ var chaos_t := 6.0
 var chaos_over := false
 var no_day_inc := false
 var is_open := false
+var admin = null  # меню отладки (F10), только в debug-сборке или с --admin
 var fun  # кооп/стрим-фишки (scripts/fun.gd)
 var movables := []
 var carrying = null  # декор в руках (режим «закрыто»)
@@ -291,6 +292,13 @@ func _ready() -> void:
 	rare = load("res://scripts/rare.gd").new()
 	add_child(rare)
 	rare.setup(self)
+	var adm_s = load("res://scripts/admin.gd")
+	if adm_s.allowed():
+		admin = adm_s.new()
+		admin.setup(self)
+		add_child(admin)
+		if "--shotadmin" in OS.get_cmdline_args():
+			_admintest()
 
 	_play_music()
 	Sfx.set_ambient(true)
@@ -402,6 +410,8 @@ func _ready() -> void:
 		_bbcooptest()
 	if "--shotboombox" in OS.get_cmdline_args():
 		_boomboxtest()
+	if "--shotthrow" in OS.get_cmdline_args():
+		_throwtest()
 	if "--shotpower" in OS.get_cmdline_args():
 		_powertest()
 	if "--shotwing" in OS.get_cmdline_args():
@@ -1968,8 +1978,7 @@ func _physics_process(delta: float) -> void:
 			for c in customers:
 				if not is_instance_valid(c) or c.state == "leaving" or c.kind == "ghost":
 					continue
-				var head: Vector3 = c.global_transform.origin + Vector3(0, c.base_y * 1.8, 0)
-				if pos.distance_to(head) < 0.65:
+				if _hits_customer(c, pos):
 					b.hit_done = true
 					if c.state == "running":
 						c.on_hit()
@@ -1982,7 +1991,7 @@ func _physics_process(delta: float) -> void:
 					var v: Vector3 = b.linear_velocity
 					b.linear_velocity = Vector3(v.x * 0.2, 1.5, -abs(v.z) * 0.35 - 1.0)
 					fun.on_oops(b)
-					_on_face_hit(c)
+					_on_face_hit(c, float(b.get_meta("power")) if b.has_meta("power") else 0.5)
 					break
 		# Сбить фонарь броском
 		if b.thrown and b.linear_velocity.length() > 3.0:
@@ -2022,11 +2031,36 @@ func _physics_process(delta: float) -> void:
 			near.reject()
 
 
-func _on_face_hit(c) -> void:
-	c.on_hit()
+func _hits_customer(c, pos: Vector3) -> bool:
+	# хитбокс клиента: столбик по спрайту от плеч до макушки (раньше был шар у головы,
+	# и коробка, попавшая в грудь или в макушку высокого клиента, пролетала насквозь)
+	var o: Vector3 = c.global_transform.origin
+	var flat := Vector2(pos.x - o.x, pos.z - o.z).length()
+	return flat < 0.45 and pos.y > o.y + c.base_y * 0.95 and pos.y < o.y + c.base_y * 2.0 + 0.15
+
+
+const THROW_WEAK := 0.35  # ниже — слабый бросок (как на шкале)
+const THROW_STRONG := 0.75  # выше — сильный
+
+
+func _on_face_hit(c, power := 0.5) -> void:
 	hits += 1
 	Ach.unlock("ACH_FACE_HIT")
 	stat("orc_hit" if c.kind == "orc" else "hit")
+	# кого броском не выгнать: орк (ему нравится), босс, Мага и клиенты обучения
+	var stays: bool = c.kind == "orc" or c == boss or c == maga_c or Game.is_tut()
+	if not stays and power >= THROW_STRONG:
+		# сильный бросок: клиента откидывает, и он убегает (штраф как за злого клиента)
+		c.on_hit()
+		fun.shake(0.25, 0.0)
+		c.flee_hit(pick([tr("АААА! Убивают!"), tr("Да ну вас, ухожу отсюда!"), tr("Я в другой пункт пойду!")]), true)
+		return
+	c.on_hit()
+	if not stays:
+		c.hit_count += 1
+		if c.hit_count >= 2:
+			c.flee_hit(pick([tr("Всё, с меня хватит!"), tr("Второй раз?! Я ухожу!")]), false)
+			return
 	if rare.on_face_hit():
 		pass
 	elif Game.event == "inspector":
@@ -5539,6 +5573,7 @@ remote func net_req_release(code: String, throw: bool, charge: float, dir: Vecto
 	if throw:
 		p.thrown = true
 		p.set_meta("thrower", id)
+		p.set_meta("power", charge)
 		p.apply_central_impulse(dir * lerp(player.THROW_MIN, player.THROW_MAX, charge) * min(p.mass, 2.0))
 		Sfx.play_at("whoosh", p.global_transform.origin, 0.1, 0.0)
 
@@ -6323,16 +6358,24 @@ func _fittest() -> void:
 		Settings.owned.append(r)
 	mirror.open()
 	var k := 0
-	for lk in [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "glasses"], ["cowboy", "bowtie"]]:
+	var looks := [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "glasses"], ["cowboy", "bowtie"]]
+	if "--new24" in OS.get_cmdline_args():
+		# v0.24: новые шапки и очки, все расы и все ракурсы (3 ракурса подряд на каждую пару)
+		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "monocle"], ["beret", "glasses3d"], ["straw", "monocle"], ["mushroom", "hearts"]]
+	for lk in looks:
 		for r in ["human", "goblin", "orc"]:
-			mirror.edit["race"] = r
-			mirror.edit["hat"] = lk[0]
-			mirror.edit["face"] = lk[1]
-			mirror.view_i = k % 3
-			mirror._refresh()
-			yield(get_tree().create_timer(0.15), "timeout")
-			_save(dir + "/fit_%02d.png" % k)
-			k += 1
+			for vv in (3 if "--new24" in OS.get_cmdline_args() else 1):
+				mirror.edit["race"] = r
+				mirror.edit["hat"] = lk[0]
+				mirror.edit["face"] = lk[1]
+				mirror.view_i = vv if "--new24" in OS.get_cmdline_args() else k % 3
+				mirror._refresh()
+				yield(get_tree().create_timer(0.15), "timeout")
+				_save(dir + "/fit_%02d.png" % k)
+				k += 1
+	if "--new24" in OS.get_cmdline_args():
+		get_tree().quit()
+		return
 	mirror.edit["race"] = "orc"
 	mirror.edit["hat"] = "crown"
 	mirror.view_i = 0
@@ -7247,6 +7290,89 @@ func _build_power_meter(root: Control) -> void:
 	power_icon = TextureRect.new()
 	power_icon.rect_position = Vector2(fr.get_width() + 6, 10 + (fr.get_height() - 22) / 2.0)
 	power_meter.add_child(power_icon)
+
+
+func _wait_counter_customer():
+	for _k in 240:
+		for c in customers:
+			if is_instance_valid(c) and c.state == "at_counter" and c.kind != "orc" and c.kind != "ghost" and not c.scammer:
+				return c
+		if _k % 12 == 11:
+			_spawn_customer()
+		yield(get_tree().create_timer(0.25), "timeout")
+	return null
+
+
+func _throw_at(c, power: float, dy: float) -> void:
+	var b = null
+	for q in parcels:
+		if is_instance_valid(q) and not q.held and not q.delivered and q.code != c.order:
+			b = q
+			break
+	if b == null:
+		print("THROW no parcel")
+		return
+	var tgt: Vector3 = c.global_transform.origin + Vector3(0, c.base_y * dy, 0)
+	var from := tgt + Vector3(0, 0.1, -lerp(0.7, 1.6, power))
+	b.mode = RigidBody.MODE_RIGID
+	b.global_transform.origin = from
+	b.thrown = true
+	b.hit_done = false
+	b.set_meta("power", power)
+	b.linear_velocity = (tgt - from).normalized() * lerp(player.THROW_MIN, player.THROW_MAX, power)
+
+
+func _throwtest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(5.0), "timeout")
+	player.global_transform.origin = Vector3(0, 0.05, -0.6)
+	player.rotation.y = PI
+	player.cam.rotation.x = -0.05
+	var c = yield(_wait_counter_customer(), "completed")
+	if c == null:
+		print("THROW no customer")
+		return
+	print("THROW strong at ", c.kind, " base_y=", c.base_y)
+	_throw_at(c, 0.9, 1.8)
+	yield(get_tree().create_timer(0.25), "timeout")
+	_save(dir + "/throw_strong.png")
+	yield(get_tree().create_timer(0.4), "timeout")
+	print("THROW strong result state=", c.state if is_instance_valid(c) else "freed", " money=", money)
+	c = yield(_wait_counter_customer(), "completed")
+	if c == null:
+		for q in customers:
+			if is_instance_valid(q):
+				print("  cust ", q.kind, " ", q.state, " scam=", q.scammer)
+		print("THROW no 2nd customer open=", is_open, " over=", shift_over)
+		return
+	c.patience = c.max_patience
+	print("THROW weak (chest) at ", c.kind)
+	_throw_at(c, 0.2, 1.2)
+	yield(get_tree().create_timer(0.6), "timeout")
+	print("THROW weak1 hits=", c.hit_count, " state=", c.state)
+	_save(dir + "/throw_weak1.png")
+	_throw_at(c, 0.2, 1.9)
+	yield(get_tree().create_timer(0.6), "timeout")
+	print("THROW weak2 hits=", c.hit_count, " state=", c.state)
+	fun.bump()
+	yield(get_tree().create_timer(0.1), "timeout")
+	_save(dir + "/throw_bump.png")
+	get_tree().quit()
+
+
+func _admintest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(3.0), "timeout")
+	var b0: int = Game.bank
+	admin.toggle()
+	yield(get_tree().create_timer(0.3), "timeout")
+	_save(dir + "/admin.png")
+	admin._money(500)
+	admin._tokens()
+	print("ADMIN bank ", b0, " -> ", Game.bank, " tokens=", Game.tokens, " records_ok=", Game.records_ok())
+	admin._close()
+	print("ADMIN paused after close=", get_tree().paused)
+	get_tree().quit()
 
 
 func _powertest() -> void:

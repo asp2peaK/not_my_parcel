@@ -30,6 +30,7 @@ var receipt_code := ""
 var safe_pin := ""  # код сейфа на чеке (для ценных посылок)
 var receipt = null  # узел чека на стойке
 var kicked := false
+var hit_count := 0  # сколько раз попали коробкой (не сильно): второй раз — уходит
 var grabber := false  # вор, который хватает коробки со стойки
 var loot = null  # украденная коробка над головой
 var mischief := 6.0
@@ -163,6 +164,35 @@ func on_hit() -> void:
 		patience -= 15.0
 		var lines := [tr("АЙ! Ты чё творишь?!"), tr("МОЁ ЛИЦО!!"), tr("Я на тебя жалобу напишу!"), tr("Это так у вас выдают?!")]
 		_say(lines[randi() % lines.size()], Color(1, 0.35, 0.3), 2.0)
+
+
+func flee_hit(text: String, strong: bool) -> void:
+	# Попали коробкой и клиент уходит злой. Сильный бросок: отлетает назад и убегает бегом
+	if state == "leaving":
+		return
+	state = "leaving"
+	voice(true)
+	set_mood("angry", 99.0)
+	_say(text, Color(1, 0.35, 0.3), 99.0)
+	emit_signal("left", false)
+	if not strong:
+		walk_to(door, "queue_free", 2.2)
+		return
+	if _move_tw and _move_tw.is_valid():
+		_move_tw.kill()
+	var back := translation + Vector3(0, 0, 0.9)
+	_move_tw = create_tween()
+	_move_tw.tween_property(self, "translation", back + Vector3(0, 0.35, 0), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_move_tw.tween_property(self, "translation", back, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_move_tw.tween_interval(0.25)
+	_move_tw.tween_callback(self, "_run_out")
+	var tw := create_tween()
+	tw.tween_property(sprite, "rotation_degrees:z", -18.0, 0.12)
+	tw.tween_property(sprite, "rotation_degrees:z", 0.0, 0.3)
+
+
+func _run_out() -> void:
+	walk_to(door, "queue_free", 4.2)
 
 
 func leave(happy: bool) -> void:

@@ -9,16 +9,24 @@ const RACE_PRICE := {"human": 0, "goblin": 300, "orc": 300}
 const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75, 0.3), Color(0.95, 0.75, 0.2),
 	Color(0.65, 0.35, 0.9), Color(1.0, 0.5, 0.75), Color(0.95, 0.55, 0.15), Color(0.25, 0.25, 0.3)]
 # наушники и бандану убрали в v0.18: не садились на голову ни на одной расе
-const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears"]
-const FACES := ["", "glasses", "bowtie", "mustache", "sunglasses"]  # повязку убрали после v0.18 (просьба игрока)
+const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears",
+	"tophat", "fez", "party", "beret", "straw", "mushroom"]
+const FACES := ["", "glasses", "bowtie", "mustache", "sunglasses", "hearts", "stars", "monocle", "glasses3d"]  # повязку убрали после v0.18
+# монокль на одном (правом) глазу: сбоку видно только с той стороны, где этот глаз (вид без отражения)
+const ONE_EYE := ["monocle"]
 const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", "beanie": "Шапка с помпоном", "chef": "Колпак повара",
 	"bandana": "Пиратская бандана", "propeller": "Кепка с пропеллером", "flowers": "Венок", "headphones": "Наушники",
 	"wizard": "Колпак волшебника", "cowboy": "Ковбойская шляпа", "viking": "Шлем викинга", "crown": "Корона",
 	"mouse_ears": "Мышиные ушки", "glasses": "Очки", "bowtie": "Бабочка", "eyepatch": "Повязка пирата",
-	"scarf": "Шарф", "mustache": "Накладные усы", "sunglasses": "Тёмные очки"}
+	"scarf": "Шарф", "mustache": "Накладные усы", "sunglasses": "Тёмные очки",
+	"tophat": "Цилиндр", "fez": "Феска", "party": "Праздничный колпак", "beret": "Берет", "straw": "Соломенная шляпа",
+	"mushroom": "Шляпка мухомора", "hearts": "Очки-сердечки", "stars": "Очки-звёзды", "monocle": "Монокль",
+	"glasses3d": "3D-очки"}
 const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller": 100, "flowers": 80,
 	"headphones": 120, "wizard": 160, "cowboy": 160, "viking": 200, "crown": 300, "mouse_ears": -1,
-	"glasses": 0, "bowtie": 50, "eyepatch": 60, "scarf": 80, "mustache": 80, "sunglasses": 100}
+	"glasses": 0, "bowtie": 50, "eyepatch": 60, "scarf": 80, "mustache": 80, "sunglasses": 100,
+	"tophat": 220, "fez": 140, "party": 90, "beret": 120, "straw": 140, "mushroom": 180,
+	"hearts": 120, "stars": 120, "monocle": 200, "glasses3d": 100}
 # посадка вещей: assets/acc/fit.json, ключ «раса/вид/вещь» → [dx, dy, масштаб] в пикселях кадра от центра головы (cx)
 # и верха головы (top): у шапки dy — её НИЖНИЙ край, у лицевых вещей — центр. Поверх — user://fit_user.json
 # (редактор посадки у зеркала), так подгонку можно поправить прямо в игре и прислать файл
@@ -274,7 +282,7 @@ func _refresh(force: bool) -> void:
 	var hf: Array = fit_of(race, view, h_id)
 	_place(hat, h_id, view, flip, hf[2], cx + hf[0] * sg, H - (top + hf[1]), "bottom")
 	var f: String = look.get("face", "")
-	if view == "back" or not f in FACES:
+	if view == "back" or not f in FACES or (f in ONE_EYE and view == "side" and flip):
 		f = ""
 	var ff: Array = fit_of(race, view, f)
 	_place(face, f, view, flip, ff[2], cx + ff[0] * sg, H - (top + ff[1]), "center")

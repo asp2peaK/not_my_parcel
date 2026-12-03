@@ -217,6 +217,14 @@ func check_ff(b, pos: Vector3) -> bool:
 			b.hit_done = true
 			var v: Vector3 = b.linear_velocity
 			b.linear_velocity = Vector3(-v.x * 0.25, 2.0, -v.z * 0.25)
+			var power: float = float(b.get_meta("power")) if b.has_meta("power") else 1.0
+			if power < main.THROW_STRONG:
+				# слабый или средний бросок: напарник не падает, только тряска
+				if id == 1:
+					bump()
+				else:
+					rpc_id(id, "net_bump")
+				return true
 			_count(thrower, "ff")
 			_count(id, "knocked")
 			Sfx.play_at("bonk_player", pos, 0.1, 6.0)
@@ -635,6 +643,7 @@ func _process(delta: float) -> void:
 		hud_curse_icon.texture = null
 	hud_stars.visible = pl.stun_t > 0.0
 	_update_stun_fx(delta, pl.stun_t > 0.0)
+	_update_shake(delta, pl)
 	if hud_stars.visible:
 		_stars_t += delta
 		for k in hud_stars.get_child_count():
@@ -660,6 +669,50 @@ static func _vignette_tex() -> ImageTexture:
 	var t := ImageTexture.new()
 	t.create_from_image(img, Texture.FLAG_FILTER)
 	return t
+
+
+# ---------------------------------------------------------------- тряска экрана
+var _shake_t := 0.0
+var _shake_len := 0.0
+var _dark_k := 0.0
+
+
+func shake(dur: float, dark: float) -> void:
+	# лёгкая тряска камеры; dark — насколько притемнить края (0..1)
+	_shake_len = max(dur, 0.01)
+	_shake_t = dur
+	_dark_k = max(_dark_k, dark)
+
+
+func bump() -> void:
+	# напарник попал слабым броском: не падаешь, только тряхнуло и чуть потемнело
+	var pl = player()
+	if pl == null or pl.stun_t > 0.0:
+		return
+	shake(0.35, 0.45)
+	Sfx.play("bonk_player", 0.1, -6.0)
+	main._flash(tr("Ай! Напарник попал в тебя коробкой"), 1.5)
+
+
+remote func net_bump() -> void:
+	bump()
+
+
+func _update_shake(delta: float, pl) -> void:
+	if pl.cam == null:
+		return
+	if _shake_t > 0.0:
+		_shake_t = max(0.0, _shake_t - delta)
+		var k := _shake_t / _shake_len * 0.06
+		pl.cam.h_offset = rand_range(-k, k)
+		pl.cam.v_offset = rand_range(-k, k)
+	elif pl.cam.h_offset != 0.0 or pl.cam.v_offset != 0.0:
+		pl.cam.h_offset = 0.0
+		pl.cam.v_offset = 0.0
+	if _dark_k > 0.0:
+		_dark_k = max(0.0, _dark_k - delta * 0.8)
+		if stun_vig and _stun_k <= 0.01:
+			stun_vig.modulate.a = _dark_k
 
 
 func _update_stun_fx(delta: float, on: bool) -> void:

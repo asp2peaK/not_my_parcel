@@ -286,6 +286,7 @@ func release(throw: bool, scatter := false) -> void:
 		if get_parent().get("rare"):
 			get_parent().rare.on_throw()
 		p.thrown = true
+		p.set_meta("power", charge)
 		p.set_meta("thrower", Net.my_id())
 		Sfx.play("whoosh", 0.1, linear2db(lerp(0.4, 1.0, charge)))
 		p.apply_central_impulse(-cam.global_transform.basis.z * force * min(p.mass, 2.0))
