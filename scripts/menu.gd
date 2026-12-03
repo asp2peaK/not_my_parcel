@@ -8,6 +8,7 @@ var _lt := 0.0
 
 
 func _ready() -> void:
+	Mods.call_deferred("on_menu", self)  # моды узнают, что мы в меню (бумбокс замолкает)
 	for a in OS.get_cmdline_args():
 		if a == "--nethost":  # тест сети: хост сам начинает, когда кто-то подключится
 			if "--cooptest" in OS.get_cmdline_args():

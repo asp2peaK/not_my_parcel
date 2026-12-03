@@ -305,6 +305,8 @@ func open() -> void:
 	ok.connect("pressed", self, "close")
 	br.add_child(ok)
 	_build_fit_row(v, font)
+	if Net.active and main.has_method("net_busy"):
+		main.rpc("net_busy", "mirror")  # напарники видят: стоит у зеркала, примеряет
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_refresh()
@@ -441,6 +443,8 @@ func _price(id: String) -> int:
 
 
 func _refresh() -> void:
+	if Net.active and main and main.has_method("net_look"):
+		main.rpc("net_look", edit)  # напарники сразу видят примерку
 	rows["race"].text = tr(Doll.RACE_NAMES[edit["race"]])
 	rows["gender"].text = tr(Doll.GENDER_NAMES[edit.get("gender", "m")])
 	if gender_icon:
@@ -530,3 +534,5 @@ func close() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	if main.has_method("_send_look"):
 		main._send_look()
+	if Net.active and main.has_method("net_busy"):
+		main.rpc("net_busy", "")

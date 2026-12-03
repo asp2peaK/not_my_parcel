@@ -38,7 +38,7 @@ var restart_needed := false
 var _cfg := ConfigFile.new()
 # скрипты, которые только украшают (бумбокс из комплекта): достижения не выключают.
 # Сверяем по контрольной сумме: правленый скрипт уже считается «меняющим игру»
-const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf", "ac24f879ab4512e0796d464acb7d7c53894757df716750f124c25f9aa43b9d02", "c36d5f77de428ef507ceb6fae85355d7d254a0124682cc35562fff677ac86349"]
+const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf", "ac24f879ab4512e0796d464acb7d7c53894757df716750f124c25f9aa43b9d02", "c36d5f77de428ef507ceb6fae85355d7d254a0124682cc35562fff677ac86349", "787944652e4270ebc970f46abed43bed311f4d584d5d10c24f48ee170cd02bb9", "009ea1b2bf6445453f69d2c384862f814cc3867e328d327c7f36dc9209568b9e"]
 
 
 func _enter_tree() -> void:
@@ -409,36 +409,82 @@ func _load_wav(path: String) -> AudioStreamSample:
 		return null
 	f.get_32()
 	f.get_buffer(4)  # WAVE
-	var s := AudioStreamSample.new()
+	var fmt := 1
+	var ch := 1
+	var rate := 44100
 	var bits := 16
+	var data := PoolByteArray()
 	while f.get_position() + 8 <= f.get_len():
 		var id := f.get_buffer(4).get_string_from_ascii()
 		var size := f.get_32()
 		var next := f.get_position() + size + (size % 2)
 		if id == "fmt ":
-			var fmt := f.get_16()
-			s.stereo = f.get_16() == 2
-			s.mix_rate = f.get_32()
+			fmt = f.get_16()
+			ch = f.get_16()
+			rate = f.get_32()
 			f.get_32()
 			f.get_16()
 			bits = f.get_16()
-			if fmt != 1 or not bits in [8, 16]:
-				f.close()
-				errors.append("%s: only PCM 8/16-bit wav" % path.get_file())
-				return null
+			if fmt == 0xFFFE and size >= 40:
+				f.get_16()  # cbSize
+				f.get_16()  # valid bits
+				f.get_32()  # channel mask
+				fmt = f.get_16()  # настоящий формат из SubFormat GUID
 		elif id == "data":
-			var data := f.get_buffer(size)
-			if bits == 8:
-				# wav хранит 8 бит без знака, Godot ждёт со знаком
-				for i in data.size():
-					data[i] = (data[i] - 128) & 0xFF
-				s.format = AudioStreamSample.FORMAT_8_BITS
-			else:
-				s.format = AudioStreamSample.FORMAT_16_BITS
-			s.data = data
+			data = f.get_buffer(min(size, f.get_len() - f.get_position()))
 		f.seek(next)
 	f.close()
+	if data.empty() or ch < 1 or not ((fmt == 1 and bits in [8, 16, 24, 32]) or (fmt == 3 and bits in [32, 64])):
+		errors.append("%s: unsupported wav (format %d, %d-bit)" % [path.get_file(), fmt, bits])
+		return null
+	var s := AudioStreamSample.new()
+	s.mix_rate = rate
+	s.stereo = ch >= 2
+	if fmt == 1 and bits == 8 and ch <= 2:
+		# wav хранит 8 бит без знака, Godot ждёт со знаком
+		for i in data.size():
+			data[i] = (data[i] - 128) & 0xFF
+		s.format = AudioStreamSample.FORMAT_8_BITS
+		s.data = data
+		return s
+	s.format = AudioStreamSample.FORMAT_16_BITS
+	if fmt == 1 and bits == 16 and ch <= 2:
+		s.data = data
+		return s
+	s.data = _wav_to16(data, fmt, bits, ch)
 	return s
+
+
+# 24/32-бит, float и многоканальные wav -> 16 бит стерео/моно (медленно: зовите из потока)
+func _wav_to16(data: PoolByteArray, fmt: int, bits: int, ch: int) -> PoolByteArray:
+	var bps := bits / 8
+	var keep: int = int(min(ch, 2))
+	var frames := data.size() / (bps * ch)
+	var inp := StreamPeerBuffer.new()
+	inp.data_array = data
+	var out := StreamPeerBuffer.new()
+	out.resize(frames * keep * 2)
+	for fr in frames:
+		var base: int = fr * bps * ch
+		for c in keep:
+			var at: int = base + c * bps
+			var v := 0
+			if fmt == 3:
+				inp.seek(at)
+				var x: float = inp.get_float() if bits == 32 else inp.get_double()
+				v = int(clamp(x, -1.0, 1.0) * 32767.0)
+			elif bits == 16:
+				v = data[at] | (data[at + 1] << 8)
+			elif bits == 24:
+				v = data[at + 1] | (data[at + 2] << 8)
+			elif bits == 32:
+				v = data[at + 2] | (data[at + 3] << 8)
+			else:
+				v = (data[at] - 128) << 8
+			if v > 32767:
+				v -= 65536
+			out.put_16(v)
+	return out.data_array
 
 
 # --- скрипты модов ---------------------------------------------------------
