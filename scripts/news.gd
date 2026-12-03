@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.23", "Моды и бумбокс",
+		"- В окне «Моды» каждый мод можно включить или выключить, плюс общая галочка «Моды включены». После изменений — кнопка «Перезапустить игру».\n- У модов появились свои настройки (ползунки) прямо в окне «Моды».\n- Если моды меняют игру, в меню видна надпись, что достижения выключены. Чисто косметические моды достижения не трогают.\n- В коопе проверяется, одинаковые ли моды у хоста и гостя, и если нет — предупреждение.\n- Новый мод «Бумбокс» (выключен по умолчанию): положи свою музыку (.ogg, .mp3, .wav) в папку mods/boombox/music, включи мод, и в пункте появится бумбокс. E — включить или выключить, громкость в настройках мода. Пока он играет, музыка игры молчит. Напарники слышат тот же трек, даже если у них нет файла.",
+		"Mods and the boombox",
+		"- In the «Mods» window every mod can be turned on or off, plus a global «Mods enabled» box. After changes there is a «Restart game» button.\n- Mods can have their own settings (sliders) right in the «Mods» window.\n- If mods change the game, the menu says achievements are off. Purely cosmetic mods leave achievements alone.\n- In co-op the game checks that the host and guest have the same mods and warns if not.\n- New «Boombox» mod (off by default): drop your music (.ogg, .mp3, .wav) into mods/boombox/music, turn the mod on, and a boombox appears in the pickup point. E turns it on or off, volume is in the mod settings. While it plays, the game music is silent. Partners hear the same track even without the file."],
 	["0.22", "Экран и графика",
 		"- Картинка заполняет монитор при любом соотношении сторон (4:3, 16:10, 21:9), интерфейс остаётся по центру. Можно вернуть 16:9 с полосами.\n- Размеры окна берутся из твоего монитора, плюс «Авто».\n- Кадры в секунду: как у монитора, 30, 60, 120, 144 или без ограничения.\n- Пресеты графики: низкая (для слабых видеокарт), средняя, высокая. Отдельно — сглаживание.\n- Новая шкала силы броска.\n- Свои значки у кусков расширения склада.",
 		"Screen and graphics",

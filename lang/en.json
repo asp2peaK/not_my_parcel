@@ -888,5 +888,11 @@
  "Выкл": "Off",
  "Режим стримера": "Streamer mode",
  "Мышь": "Mouse",
- "V-Sync": "V-Sync"
+ "V-Sync": "V-Sync",
+ "Моды включены": "Mods enabled",
+ "Моды меняют игру — достижения выключены": "Mods change the game — achievements are off",
+ "Перезапусти игру, чтобы изменения модов применились.": "Restart the game to apply mod changes.",
+ "Перезапустить игру": "Restart game",
+ "У напарника другие моды: возможны рассинхроны.": "Your partner has different mods: things may go out of sync.",
+ "У хоста другие моды: возможны рассинхроны.": "The host has different mods: things may go out of sync."
 }

@@ -1,0 +1,10 @@
+{
+ "name": "Boombox",
+ "author": "2peaK's Studio",
+ "version": "1.0",
+ "description": "A boombox in your pickup point. Put your music (.ogg, .mp3, .wav) into the music folder of this mod. Press E on the boombox to play / stop. In co-op everyone hears it. Doesn't turn off achievements.",
+ "disabled": true,
+ "settings": [
+  {"key": "volume", "name": "Volume", "name_ru": "Громкость", "name_de": "Lautstärke", "name_es": "Volumen", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.7}
+ ]
+}

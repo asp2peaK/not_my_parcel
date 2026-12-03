@@ -888,5 +888,11 @@
  "Выкл": "Aus",
  "Режим стримера": "Streamer-Modus",
  "Мышь": "Maus",
- "V-Sync": "V-Sync"
+ "V-Sync": "V-Sync",
+ "Моды включены": "Mods aktiviert",
+ "Моды меняют игру — достижения выключены": "Mods verändern das Spiel — Erfolge sind aus",
+ "Перезапусти игру, чтобы изменения модов применились.": "Starte das Spiel neu, damit die Mod-Änderungen gelten.",
+ "Перезапустить игру": "Spiel neu starten",
+ "У напарника другие моды: возможны рассинхроны.": "Dein Partner hat andere Mods: es kann zu Abweichungen kommen.",
+ "У хоста другие моды: возможны рассинхроны.": "Der Host hat andere Mods: es kann zu Abweichungen kommen."
 }

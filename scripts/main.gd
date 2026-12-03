@@ -316,6 +316,8 @@ func _ready() -> void:
 	else:
 		_begin_shift()
 	Mods.on_level(self)
+	if net_client():
+		rpc_id(1, "net_mods", Mods.signature())  # сверяем моды с хостом
 	if Game.tampered and Game.mode == "career" and not Game.has_meta("tamper_told"):
 		Game.set_meta("tamper_told", true)
 		_flash(tr("Дракон Златочешуй листает книгу учёта: «Хм, цифры какие-то подозрительные...»\nСейв правили вручную: играть можно, но достижения и рекорды выключены."), 6.0)
@@ -396,6 +398,10 @@ func _ready() -> void:
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
 		_lowtest()
+	if "--bbcoop" in OS.get_cmdline_args():
+		_bbcooptest()
+	if "--shotboombox" in OS.get_cmdline_args():
+		_boomboxtest()
 	if "--shotpower" in OS.get_cmdline_args():
 		_powertest()
 	if "--shotwing" in OS.get_cmdline_args():
@@ -7253,3 +7259,59 @@ func _powertest() -> void:
 		_save(dir + "/power_%d.png" % int(v * 100))
 	player.charging = false
 	get_tree().quit()
+
+
+# кооп: у хоста и гостя разные моды, меняющие игру, — предупреждаем обоих
+remote func net_mods(list: Array) -> void:
+	if not Net.is_host:
+		return
+	var mine: Array = Mods.signature()
+	if list != mine:
+		var id := get_tree().get_rpc_sender_id()
+		rpc_id(id, "net_mods_warn", mine)
+		_flash(tr("У напарника другие моды: возможны рассинхроны."), 4.0)
+
+
+remote func net_mods_warn(host_list: Array) -> void:
+	var t := tr("У хоста другие моды: возможны рассинхроны.")
+	if not host_list.empty():
+		t += "\n" + PoolStringArray(host_list).join(", ")
+	_flash(t, 5.0)
+
+
+func _boomboxtest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	var bb = Mods.get_node_or_null("mod_boombox")
+	print("BB mod=", bb != null, " affects=", Mods.affects_play(), " records_ok=", Game.records_ok(), " active=", Mods.active().size())
+	if bb == null:
+		get_tree().quit()
+		return
+	print("BB tracks=", bb.tracks.size(), " prop=", bb.prop != null)
+	_aim_at(bb.prop.global_transform.origin, bb.prop.global_transform.origin + Vector3(0, 1.4, 1.6))
+	bb._press(null)
+	yield(get_tree().create_timer(1.0), "timeout")
+	print("BB playing=", bb.player.playing, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
+	_save(dir + "/boombox_on.png")
+	bb._press(null)
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("BB after stop playing=", bb.player.playing)
+	get_tree().quit()
+
+
+func _bbcooptest() -> void:
+	yield(get_tree().create_timer(4.0), "timeout")
+	var bb = Mods.get_node_or_null("mod_boombox")
+	if bb == null:
+		print("BBCOOP no mod")
+		return
+	if Net.is_host:
+		print("BBCOOP host press, tracks=", bb.tracks.size())
+		bb._press(null)
+		yield(get_tree().create_timer(12.0), "timeout")
+		get_tree().quit()
+	else:
+		print("BBCOOP guest tracks=", bb.tracks.size())
+		yield(get_tree().create_timer(8.0), "timeout")
+		print("BBCOOP guest playing=", bb.player.playing, " cur=", bb.cur_name)
+		get_tree().quit()

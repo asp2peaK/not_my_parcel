@@ -6,7 +6,9 @@ Mods live in a `mods` folder. The game looks in two places:
 2. The user folder: main menu, **Mods**, **Open mods folder** (`%APPDATA%/punkt_vydachi/mods` on Windows).
 
 Mods load in alphabetical order; a later mod wins. Start the game with `--nomods` to turn all mods off.
-The **Mods** button in the main menu lists what loaded and shows errors.
+The **Mods** button in the main menu lists every mod with a checkbox, its settings and any errors.
+The **Mods enabled** box turns all mods off at once. Changes apply after **Restart game**.
+The choice is saved in `user://mods.cfg`.
 
 ## 1. Folder mod (no tools needed)
 
@@ -33,7 +35,17 @@ mods/
 ```
 
 - `languages` adds new languages to the Settings list. Codes already in the game (ru, en, de, es) don't need it.
-- Add `"disabled": true` to switch a mod off without deleting it.
+- Add `"disabled": true` to make a mod start switched off (players can turn it on in the Mods window).
+- `settings` adds sliders to the Mods window:
+
+```json
+"settings": [
+  {"key": "volume", "name": "Volume", "name_ru": "Громкость", "min": 0, "max": 1, "step": 0.05, "default": 0.7}
+]
+```
+
+Read a value with `api.setting(id, "volume", 0.7)`, where `id` is your folder name.
+Connect to `api`'s `setting_changed(mod_id, key, value)` to react while the game runs.
 
 ### lines.json: new customer phrases
 
@@ -103,6 +115,8 @@ Events you can connect to (`api.connect("name", self, "method")`):
 
 Helpers on `api`: `flash(text, seconds)`, `add_money(n)`, `add_line(kind, text, lang)`,
 `load_file(path)` (png/jpg/wav/ogg from disk), `replace(res_path, resource)`,
+`setting(mod_id, key, default)`, `clickable(sprite, half_size, hint, target, method)`
+(makes a 3D sprite pressable with LMB/E: `method(body)` is called on `target`),
 `api.main` (the current scene or null). Your node also gets `_process(delta)` and `_input(event)`
 like any Godot node, so you can add your own objects, HUD, keys and rules.
 
@@ -112,7 +126,16 @@ Read the game's scripts to find more; everything is open to mods.
 Errors go to the log: Settings, Logs folder.
 
 Script mods can do anything on the player's computer, so only install mods you trust.
-In co-op every player should have the same mods.
+In co-op every player should have the same mods; the game warns when the host and a guest differ.
+`rpc` / `remote func` work in a mod node, since every player has the same node path.
+
+Any active mod that changes the game turns achievements off (the menu says so).
+
+### Example: the Boombox mod
+
+`mods/boombox/` ships with the game, switched off. It shows a full script mod: a movable prop in
+the pickup point (`main._movable`, `api.clickable`), music from its own `music/` folder, a volume
+slider, and co-op sync that sends the track file to a friend who doesn't have it.
 
 ## 3. Resource pack (.pck / .zip): replace art, sounds, scripts
 

@@ -145,7 +145,17 @@ func _ready() -> void:
 	nb.connect("pressed", self, "_news")
 	add_child(nb)
 	var mb := Button.new()
-	mb.text = tr("Моды") + (" (%d)" % Mods.mods.size() if Mods.mods.size() > 0 else "")
+	mb.text = tr("Моды") + (" (%d)" % Mods.active().size() if Mods.active().size() > 0 else "")
+	if Mods.affects_play():
+		# плашка: с модами, меняющими игру, достижения не засчитываются
+		var al := Label.new()
+		al.text = tr("Моды меняют игру — достижения выключены")
+		var afs: DynamicFont = font_big.duplicate()
+		afs.size = 11
+		al.add_font_override("font", afs)
+		al.add_color_override("font_color", Color(1, 0.55, 0.4))
+		al.rect_position = Vector2(8, 288)
+		add_child(al)
 
 	mb.theme = box.theme
 	mb.add_font_override("font", font_big)
@@ -172,7 +182,7 @@ func _ready() -> void:
 	fs.size = 9
 	help.add_font_override("font", fs)
 	add_child(help)
-	if not Game.splash_done and not "--menushot" in OS.get_cmdline_args() and not "--settingsshot" in OS.get_cmdline_args() and not "--demoshot" in OS.get_cmdline_args() and not "--coopshot" in OS.get_cmdline_args() and not "--newsshot" in OS.get_cmdline_args() and not "--slotshot" in OS.get_cmdline_args():
+	if not Game.splash_done and not "--menushot" in OS.get_cmdline_args() and not "--settingsshot" in OS.get_cmdline_args() and not "--demoshot" in OS.get_cmdline_args() and not "--coopshot" in OS.get_cmdline_args() and not "--newsshot" in OS.get_cmdline_args() and not "--slotshot" in OS.get_cmdline_args() and not "--modspanel" in OS.get_cmdline_args():
 		Game.splash_done = true
 		_studio_splash()
 	if Settings.reopen_settings:
@@ -221,6 +231,12 @@ func _ready() -> void:
 		get_tree().quit()
 	if "--modspanel" in OS.get_cmdline_args():
 		_mods()
+		if OS.get_environment("SHOT_DIR") != "":
+			yield(get_tree().create_timer(0.8), "timeout")
+			var imm := get_viewport().get_texture().get_data()
+			imm.flip_y()
+			imm.save_png(OS.get_environment("SHOT_DIR") + "/mods.png")
+			get_tree().quit()
 		print("MODLINES orc/ru: ", Mods.lines_for("orc", "ru"), " langs: ", Settings.LANGS, " tampered=", Game.tampered, " bank=", Game.bank, " records_ok=", Game.records_ok())
 	if "--slotshot" in OS.get_cmdline_args():
 		yield(get_tree().create_timer(0.6), "timeout")
@@ -296,29 +312,70 @@ func _mods() -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(list)
-	var lines := []
+	var info := []
 	if Mods.affects_play():
-		lines.append("! " + tr("С модами-скриптами и паками достижения и рекорды не засчитываются. Переводы, фразы и картинки на них не влияют."))
+		info.append("! " + tr("С модами-скриптами и паками достижения и рекорды не засчитываются. Переводы, фразы и картинки на них не влияют."))
 	if Mods.scripts.size() > 0:
-		lines.append("! " + tr("Моды со скриптами могут делать на компьютере что угодно. Ставь только те, которым доверяешь."))
-	if Mods.disabled:
-		lines.append(tr("Моды выключены (--nomods)"))
+		info.append("! " + tr("Моды со скриптами могут делать на компьютере что угодно. Ставь только те, которым доверяешь."))
+	if "--nomods" in OS.get_cmdline_args():
+		info.append(tr("Моды выключены (--nomods)"))
 	elif Mods.mods.empty():
-		lines.append(tr("Модов пока нет. Положи мод в папку mods рядом с игрой или в папку ниже. Как их делать, написано в MODDING.md."))
+		info.append(tr("Модов пока нет. Положи мод в папку mods рядом с игрой или в папку ниже. Как их делать, написано в MODDING.md."))
+	var allc := CheckBox.new()
+	allc.text = tr("Моды включены")
+	allc.pressed = Mods.all_on
+	allc.add_font_override("font", plain)
+	allc.connect("toggled", self, "_mods_all")
+	list.add_child(allc)
 	for m in Mods.mods:
-		var s: String = "• " + m.name
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		var cb := CheckBox.new()
+		var s: String = m.name
 		if m.version != "":
 			s += " v" + m.version
 		if m.author != "":
 			s += "  (" + m.author + ")"
-		if m.has("script"):
+		if m.has("script") or m.get("has_script", false):
 			s += "  [" + tr("скрипт") + "]"
+		cb.text = s
+		cb.pressed = not m.get("off", false)
+		cb.disabled = not Mods.all_on
+		cb.add_font_override("font", plain)
+		cb.connect("toggled", self, "_mod_toggle", [m.get("id", m.name)])
+		row.add_child(cb)
 		if m.description != "":
-			s += "\n   " + m.description
-		lines.append(s)
+			var dl := Label.new()
+			dl.text = "   " + m.description
+			dl.autowrap = true
+			dl.rect_min_size = Vector2(460, 0)
+			dl.add_font_override("font", plain)
+			dl.add_color_override("font_color", Color(0.4, 0.28, 0.15))
+			list.add_child(dl)
+		# настройки мода: ползунки из mod.json "settings"
+		for st in m.get("settings", []):
+			if typeof(st) != TYPE_DICTIONARY or not st.has("key"):
+				continue
+			var sr := HBoxContainer.new()
+			list.add_child(sr)
+			var sl := Label.new()
+			sl.text = "   " + str(st.get("name_" + Settings.lang, st.get("name", st["key"]))) + "  "
+			sl.add_font_override("font", plain)
+			sl.add_color_override("font_color", Color(0.3, 0.18, 0.08))
+			sr.add_child(sl)
+			var hs := HSlider.new()
+			hs.min_value = float(st.get("min", 0.0))
+			hs.max_value = float(st.get("max", 1.0))
+			hs.step = float(st.get("step", 0.05))
+			hs.value = float(Mods.setting(m.get("id", ""), st["key"], st.get("default", 0.5)))
+			hs.rect_min_size = Vector2(160, 16)
+			hs.connect("value_changed", self, "_mod_setting", [m.get("id", ""), st["key"]])
+			sr.add_child(hs)
 	for e in Mods.errors:
-		lines.append("! " + e)
-	for s in lines:
+		info.append("! " + e)
+	if Mods.restart_needed:
+		info.push_front("! " + tr("Перезапусти игру, чтобы изменения модов применились."))
+	for s in info:
 		var l := Label.new()
 		l.text = s
 		l.autowrap = true
@@ -326,6 +383,12 @@ func _mods() -> void:
 		l.add_font_override("font", plain)
 		l.add_color_override("font_color", Color(0.75, 0.15, 0.1) if s.begins_with("! ") else Color(0.3, 0.18, 0.08))
 		list.add_child(l)
+	if Mods.restart_needed:
+		var rb := Button.new()
+		rb.text = tr("Перезапустить игру")
+		rb.add_font_override("font", font_big)
+		rb.connect("pressed", Mods, "restart_game")
+		v.add_child(rb)
 	var ob := Button.new()
 	ob.text = tr("Открыть папку модов")
 	ob.add_font_override("font", font_big)
@@ -339,6 +402,20 @@ func _mods() -> void:
 	add_child(p)
 	mods_panel = p
 	back.call_deferred("grab_focus")
+
+
+func _mods_all(on: bool) -> void:
+	Mods.set_all_on(on)
+	_mods()
+
+
+func _mod_toggle(on: bool, id: String) -> void:
+	Mods.set_on(id, on)
+	_mods()
+
+
+func _mod_setting(v: float, id: String, key: String) -> void:
+	Mods.set_setting(id, key, v)
 
 
 func _open_mods() -> void:

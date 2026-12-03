@@ -175,7 +175,9 @@ func press_thing() -> void:
 	if c and c.has_meta("press"):
 		if get_parent().has_method("press_anim"):
 			get_parent().press_anim()  # кооп: напарники видят, как ты жмёшь
-		get_parent().call(c.get_meta("press"), c)
+		var tgt = c.get_meta("press_target") if c.has_meta("press_target") else get_parent()
+		if is_instance_valid(tgt):
+			tgt.call(c.get_meta("press"), c)  # предметы модов зовут свой скрипт
 
 
 func can_grab_more() -> bool:

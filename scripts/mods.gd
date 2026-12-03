@@ -17,6 +17,7 @@ signal shift_started(main)
 signal shift_ended(main)
 signal customer_spawned(main, customer)
 signal parcel_delivered(main, parcel, customer)
+signal setting_changed(id, key, value)  # ползунок мода в окне «Моды»
 
 const API_VERSION := 1
 var main = null  # текущая сцена пункта (scripts/main.gd), null в меню
@@ -29,11 +30,27 @@ var lang_files := {}  # код -> [пути к json]
 var lines := {}  # вид клиента -> язык ("*" = любой) -> [фразы]
 var errors := []
 var disabled := false
+# v0.23: моды включаются и выключаются в меню (нужен перезапуск игры)
+const CFG := "user://mods.cfg"
+var states := {}  # id мода (имя папки/файла) -> true/false, поверх "disabled" в mod.json
+var all_on := true  # общий выключатель модов
+var restart_needed := false
+var _cfg := ConfigFile.new()
+# скрипты, которые только украшают (бумбокс из комплекта): достижения не выключают.
+# Сверяем по контрольной сумме: правленый скрипт уже считается «меняющим игру»
+const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf"]
 
 
 func _enter_tree() -> void:
-	if "--nomods" in OS.get_cmdline_args():
+	if _cfg.load(CFG) == OK:
+		var st = _cfg.get_value("mods", "states", {})
+		states = st if typeof(st) == TYPE_DICTIONARY else {}
+		all_on = bool(_cfg.get_value("mods", "all_on", true))
+	if "--nomods" in OS.get_cmdline_args() or not all_on:
 		disabled = true
+		# список всё равно собираем, чтобы в меню можно было включить обратно
+		for dir in dirs():
+			_scan(dir, true)
 		return
 	for dir in dirs():
 		_scan(dir)
@@ -61,7 +78,7 @@ func user_dir() -> String:
 	return ProjectSettings.globalize_path("user://mods")
 
 
-func _scan(dir: String) -> void:
+func _scan(dir: String, list_only := false) -> void:
 	var d := Directory.new()
 	if d.open(dir) != OK:
 		return
@@ -76,11 +93,14 @@ func _scan(dir: String) -> void:
 	for nm in names:
 		var p: String = dir.plus_file(nm)
 		if d.dir_exists(p):
-			_load_folder(p, nm)
+			_load_folder(p, nm, list_only)
 		elif nm.get_extension().to_lower() in ["pck", "zip"]:
-			if ProjectSettings.load_resource_pack(p, true):
+			if list_only or not is_on(nm, true):
 				mods.append({"name": nm.get_basename(), "author": "", "version": "",
-					"description": "", "path": p, "kind": "pck"})
+					"description": "", "path": p, "kind": "pck", "id": nm, "off": true})
+			elif ProjectSettings.load_resource_pack(p, true):
+				mods.append({"name": nm.get_basename(), "author": "", "version": "",
+					"description": "", "path": p, "kind": "pck", "id": nm})
 			else:
 				errors.append("can't load " + p)
 
@@ -97,17 +117,24 @@ func _json(path: String):
 	return r.result
 
 
-func _load_folder(p: String, nm: String) -> void:
+func _load_folder(p: String, nm: String, list_only := false) -> void:
 	var info = _json(p.plus_file("mod.json"))
 	if typeof(info) != TYPE_DICTIONARY:
 		if File.new().file_exists(p.plus_file("mod.json")):
 			return  # ошибка уже записана
 		info = {}
-	if info.get("disabled", false):
-		return
 	var m := {"name": str(info.get("name", nm)), "author": str(info.get("author", "")),
 		"version": str(info.get("version", "")), "description": str(info.get("description", "")),
-		"path": p, "kind": "folder"}
+		"path": p, "kind": "folder", "id": nm}
+	var sets = info.get("settings", [])
+	if typeof(sets) == TYPE_ARRAY:
+		m["settings"] = sets
+	if File.new().file_exists(p.plus_file("main.gd")):
+		m["has_script"] = true
+	if list_only or not is_on(nm, not bool(info.get("disabled", false))):
+		m["off"] = true
+		mods.append(m)
+		return
 	var langs = info.get("languages", {})
 	if typeof(langs) == TYPE_DICTIONARY:
 		for code in langs:
@@ -154,6 +181,82 @@ func _load_folder(p: String, nm: String) -> void:
 
 
 # переводы из модов для языка code: {русская строка: перевод}
+# --- включение/выключение и настройки модов ---------------------------------
+
+func is_on(id: String, default_on: bool) -> bool:
+	return bool(states.get(id, default_on))
+
+
+func set_on(id: String, on: bool) -> void:
+	states[id] = on
+	restart_needed = true
+	_save_cfg()
+
+
+func set_all_on(on: bool) -> void:
+	all_on = on
+	restart_needed = true
+	_save_cfg()
+
+
+func _save_cfg() -> void:
+	_cfg.set_value("mods", "states", states)
+	_cfg.set_value("mods", "all_on", all_on)
+	_cfg.save(CFG)
+
+
+# настройка мода (ползунок в окне «Моды»): id — имя папки мода
+func setting(id: String, key: String, def = null):
+	var v = _cfg.get_value("set_" + id, key, null)
+	if v != null:
+		return v
+	for m in mods:
+		if m.get("id", "") == id:
+			for st in m.get("settings", []):
+				if typeof(st) == TYPE_DICTIONARY and st.get("key", "") == key:
+					return st.get("default", def)
+	return def
+
+
+func set_setting(id: String, key: String, v) -> void:
+	_cfg.set_value("set_" + id, key, v)
+	_cfg.save(CFG)
+	emit_signal("setting_changed", id, key, v)
+
+
+# перезапуск игры (моды подгружаются только при старте)
+func restart_game() -> void:
+	OS.execute(OS.get_executable_path(), OS.get_cmdline_args(), false)
+	get_tree().quit()
+
+
+func active() -> Array:
+	var out := []
+	for m in mods:
+		if not m.get("off", false):
+			out.append(m)
+	return out
+
+
+# что сверяем в коопе: моды, которые меняют игру
+func signature() -> Array:
+	var out := []
+	for m in active():
+		if _affects(m):
+			out.append("%s %s" % [m.name, m.version])
+	out.sort()
+	return out
+
+
+# кнопка/предмет мода в пункте: нажатие (ЛКМ/E) вызывает target.method(body)
+func clickable(spr: Spatial, ext: Vector3, look: String, target: Object, method: String) -> StaticBody:
+	if main == null:
+		return null
+	var b: StaticBody = main._clickable(spr, ext, look, method)
+	b.set_meta("press_target", target)
+	return b
+
+
 func translations(code: String) -> Dictionary:
 	var out := {}
 	for path in lang_files.get(code, []):
@@ -271,7 +374,7 @@ func _load_wav(path: String) -> AudioStreamSample:
 
 func _start_scripts() -> void:
 	for m in mods:
-		if not m.has("script"):
+		if m.get("off", false) or not m.has("script"):
 			continue
 		var sc = load(m.script)
 		if sc == null or not sc is Script or not sc.can_instance():
@@ -292,9 +395,17 @@ func _start_scripts() -> void:
 # моды, меняющие игру (скрипты и паки ресурсов), выключают достижения и рекорды.
 # Переводы, фразы и замена картинок/звуков — только внешний вид, их можно.
 func affects_play() -> bool:
-	for m in mods:
-		if m.kind == "pck" or m.has("script"):
+	for m in active():
+		if _affects(m):
 			return true
+	return false
+
+
+func _affects(m: Dictionary) -> bool:
+	if m.kind == "pck":
+		return true
+	if m.has("script"):
+		return not File.new().get_sha256(m.script) in COSMETIC_SHA
 	return false
 
 
