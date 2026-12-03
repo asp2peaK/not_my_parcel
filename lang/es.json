@@ -861,5 +861,13 @@
  "Удалить сохранение (нажми дважды)": "Borrar partida (pulsa dos veces)",
  "Зайди к другу из списка или прими приглашение в Steam. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт).": "Únete a un amigo de la lista o acepta una invitación de Steam. ¿Quieres ser anfitrión? Carga tu partida y pulsa «Invitar amigos» en la pausa (con el local cerrado).",
  "Введи IP хоста. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт). Нужен открытый порт %d (UDP) или общий VPN.": "Escribe la IP del anfitrión. ¿Quieres ser anfitrión? Carga tu partida y pulsa «Invitar amigos» en la pausa (con el local cerrado). Hace falta el puerto %d (UDP) abierto o una VPN común.",
- "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "PASO A LA SALA: mientras está cerrado, la trampilla del mostrador a la derecha está levantada. Sal a la sala y coloca allí la decoración."
+ "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "PASO A LA SALA: mientras está cerrado, la trampilla del mostrador a la derecha está levantada. Sal a la sala y coloca allí la decoración.",
+ "Склад: назад": "Almacén: atrás",
+ "Стена склада отодвигается на 2,7 м назад, +1 место под стеллаж": "La pared del almacén se mueve 2,7 m atrás, +1 sitio para estante",
+ "Склад: влево": "Almacén: izquierda",
+ "Ниша слева в глубине склада, +1 место под стеллаж": "Un hueco a la izquierda al fondo del almacén, +1 sitio para estante",
+ "Склад: вправо": "Almacén: derecha",
+ "Ниша справа в глубине склада, +1 место под стеллаж": "Un hueco a la derecha al fondo del almacén, +1 sitio para estante",
+ "сначала расширь склад": "amplía primero el almacén",
+ "сначала расширь склад назад": "amplía primero el almacén hacia atrás"
 }

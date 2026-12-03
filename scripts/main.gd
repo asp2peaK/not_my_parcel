@@ -221,6 +221,11 @@ func _ready() -> void:
 		for id in Game.UPGRADES:
 			Game.upgrades[id] = Game.UPGRADES[id][2]
 	for a in OS.get_cmdline_args():
+		if a.begins_with("--up="):  # тест: --up=expand:1,wing_l:1,shelf:3
+			Game.upgrades = {}
+			for kv in a.substr(5).split(","):
+				var pr: PoolStringArray = kv.split(":")
+				Game.upgrades[pr[0]] = int(pr[1])
 		if a.begins_with("--day="):
 			Game.day = int(a.substr(6))
 		if a.begins_with("--event="):
@@ -385,6 +390,8 @@ func _ready() -> void:
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
 		_lowtest()
+	if "--shotwing" in OS.get_cmdline_args():
+		_wingtest()
 	if "--shotcoophost" in OS.get_cmdline_args():
 		_coophosttest()
 	if "--shottut" in OS.get_cmdline_args():
@@ -600,8 +607,16 @@ func _build_room() -> void:
 	var wall := mat(wl_name, 0.5)
 	solid(Vector3(14, 3.4, 0.2), Vector3(0, 1.6, -11), wall)
 	solid(Vector3(14, 3.4, 0.2), Vector3(0, 1.6, 5), wall)
-	solid(Vector3(0.2, 3.4, 16), Vector3(-7, 1.6, -3), wall)
-	solid(Vector3(0.2, 3.4, 16), Vector3(7, 1.6, -3), wall)
+	# боковые стены: спереди всегда, в глубине — если там нет купленной ниши
+	var wf: float = Game.WING_FRONT
+	solid(Vector3(0.2, 3.4, 5 - wf), Vector3(-7, 1.6, (5 + wf) / 2.0), wall)
+	solid(Vector3(0.2, 3.4, 5 - wf), Vector3(7, 1.6, (5 + wf) / 2.0), wall)
+	for sd in [-1, 1]:
+		var has_wing: bool = Game.lvl("wing_l" if sd < 0 else "wing_r") > 0
+		if not has_wing:
+			solid(Vector3(0.2, 3.4, wf + 11), Vector3(7 * sd, 1.6, (wf - 11) / 2.0), wall)
+		else:
+			_build_wing(sd, wall)
 
 	# Стойка выдачи на всю ширину + невидимая стенка, чтобы игрок не перелез.
 	# Справа откидная доска (v0.20): пока пункт закрыт, через неё можно выйти в зал
@@ -660,6 +675,24 @@ func _build_room() -> void:
 	lamp(Vector3(0, 2.9, 2.6), Color(0.55, 0.65, 1.0), 1.4)
 
 
+# ниша склада сбоку (v0.21): пол, потолок, стены и свой светильник
+func _build_wing(sd: int, wall: Material) -> void:
+	var ww: float = Game.WING_W
+	var wf: float = Game.WING_FRONT
+	var back: float = Game.wh_back()
+	var cx: float = sd * (7 + ww / 2.0)
+	var depth: float = wf - back
+	var cz: float = (wf + back) / 2.0
+	solid(Vector3(ww, 0.2, depth), Vector3(cx, -0.1, cz), mat(_dtex("env_floor"), 0.5))
+	solid(Vector3(ww, 0.2, depth), Vector3(cx, 3.3, cz), mat("env_ceiling", 0.5, Color(0.7, 0.65, 0.65)))
+	solid(Vector3(0.2, 3.4, depth + 0.2), Vector3(sd * (7 + ww + 0.1), 1.6, cz), wall)
+	solid(Vector3(ww + 0.2, 3.4, 0.2), Vector3(cx, 1.6, wf + 0.1), wall)
+	solid(Vector3(ww + 0.2, 3.4, 0.2), Vector3(cx, 1.6, back - 0.1), wall)
+	# свежие доски на стыке — видно, что пристройка
+	deco(Vector3(0.12, 0.02, depth), Vector3(sd * 7.0, 0.01, cz), mat("env_wood", 0.8, Color(0.9, 0.78, 0.6)))
+	lamp(Vector3(cx, 2.9, cz), Color(1.0, 0.8, 0.55), 1.3, 5.5)
+
+
 func prop(name: String, pos: Vector3, rot_y: float, height_m: float, billboard := false, flip := false) -> Sprite3D:
 	var s := Sprite3D.new()
 	var t := tex("props/" + name, false)
@@ -715,11 +748,11 @@ func _build_shelves() -> void:
 	var metal := mat("env_metal", 1.0)
 	var wood := mat("env_wood", 0.8, Color(0.85, 0.75, 0.65))
 	var n: int = Game.shelves()
-	if Game.lvl("expand") == 0:
-		n = int(min(n, 2))
-		# стена: пока склад маленький
-		solid(Vector3(14, 3.4, 0.2), Vector3(0, 1.6, -5.6), mat(_dtex("env_wall"), 0.5))
-		make_sign("sklad", Vector3(0, 2.5, -5.48), 0, 0.012)
+	if Game.lvl("expand") < 2:
+		# задняя стена склада: пока он не расширен до конца
+		var bz: float = Game.wh_back()
+		solid(Vector3(14, 3.4, 0.2), Vector3(0, 1.6, bz), mat(_dtex("env_wall"), 0.5))
+		make_sign("sklad", Vector3(0, 2.5, bz + 0.12), 0, 0.012)
 	# Буквы: в начале 4, по ходу карьеры больше (хаос — все). Каждая буква — своя секция стеллажа
 	# со своей табличкой и цветной кромкой.
 	var active := active_letters()
@@ -2789,6 +2822,8 @@ func _refresh_shop() -> void:
 		b.rect_min_size = Vector2(516, 34)
 		b.clip_text = true
 		var ip: String = "res://assets/ui/up_%s.png" % id
+		if not ResourceLoader.exists(ip) and id.begins_with("wing"):
+			ip = "res://assets/ui/up_expand.png"  # пока нет своих значков (лист 77)
 		if ResourceLoader.exists(ip):
 			b.icon = load(ip)
 		b.disabled = pr < 0 or Game.bank < pr or why != ""
@@ -2944,7 +2979,7 @@ func _buy_decor(id: String) -> void:
 
 
 func _buy(id: String) -> void:
-	if id in ["window", "shelf", "expand", "freezer", "golem", "helper", "paints", "letters"] and Game.price(id) >= 0 and Game.bank >= Game.price(id):
+	if id in ["window", "shelf", "expand", "wing_l", "wing_r", "freezer", "golem", "helper", "paints", "letters"] and Game.price(id) >= 0 and Game.bank >= Game.price(id):
 		structural_bought = true
 	if Game.buy(id):
 		Sfx.play("coin", 0.05, 0.0)
@@ -3661,29 +3696,52 @@ func _pick_shelf(b) -> void:
 	_flash(tr("Наведи на пол склада и кликни. Прилипает к стенам и соседям, но с одной стороны нужен проход. R — повернуть, ПКМ — отмена."), 3.5)
 
 
+# место стеллажа по умолчанию: 5-й и 6-й встают поперёк в купленные ниши
+func _shelf_def_pos(si: int) -> Vector3:
+	if si < SHELF_POS.size():
+		if si >= 2 and Game.lvl("expand") < 2:
+			return Vector3(SHELF_POS[si].x, 0, -6.8)  # склад расширен на один шаг: второй ряд ближе (зеркало на стене)
+		return SHELF_POS[si]
+	var wings := []
+	if Game.lvl("wing_l") > 0:
+		wings.append(-1)
+	if Game.lvl("wing_r") > 0:
+		wings.append(1)
+	var k := si - SHELF_POS.size()
+	var sd: int = wings[k] if k < wings.size() else (1 if k % 2 else -1)
+	return Vector3(sd * (7.0 + Game.WING_W / 2.0), 0, (Game.WING_FRONT - 0.05 + _wh_back_z()) / 2.0)
+
+
+func _shelf_def_rot(si: int) -> int:
+	return 1 if si >= SHELF_POS.size() else 0
+
+
 func shelf_center(si: int) -> Vector3:
-	var c: Vector3 = SHELF_POS[si]
+	var c: Vector3 = _shelf_def_pos(si)
 	var sp = Game.shelf_pos.get(str(si))
 	if Game.mode == "career" and sp is Array and sp.size() >= 2:
 		c = Vector3(float(sp[0]), 0, float(sp[1]))
-	if not _shelf_clear(c):
+	var rr := shelf_rot(si)
+	if not _shelf_clear(c, rr):
 		# новый стеллаж встал бы на передвинутый: ищем свободное место на складе
-		var zmin := -10.6 if Game.lvl("expand") > 0 else -5.0
-		var z := -3.0
+		var hh := _shelf_half(rr)
+		var zmin: float = Game.wh_back() + 0.1 + hh.y
+		var z := -2.6 - hh.y
 		while z >= zmin:
-			for x in [-4.0, 4.0, 0.0, -2.0, 2.0]:
-				if _shelf_clear(Vector3(x, 0, z)):
+			for x in [-4.0, 4.0, 0.0, -2.0, 2.0, -6.4, 6.4, -8.3, 8.3]:
+				var bx := _wh_x(z, hh.y)
+				if x - hh.x >= bx.x and x + hh.x <= bx.y and _shelf_clear(Vector3(x, 0, z), rr):
 					return Vector3(x, 0, z)
 			z -= 0.25
 	return c
 
 
-func _shelf_clear(c: Vector3) -> bool:
+func _shelf_clear(c: Vector3, r := 0) -> bool:
+	var mh := _shelf_half(r)
 	for u in shelf_units:
-		var rr: int = u.get("want_r", u["r"])
-		var hx := 2.2 if rr == 0 else 0.35
-		var hz := 0.35 if rr == 0 else 2.2
-		if abs(u["c"].x - c.x) < hx + 2.3 and abs(u["c"].z - c.z) < hz + 1.55:
+		var h := _shelf_half(u.get("want_r", u["r"]))
+		# с запасом на проход между стеллажами
+		if abs(u["c"].x - c.x) < h.x + mh.x + 0.1 and abs(u["c"].z - c.z) < h.y + mh.y + 1.2:
 			return false
 	return true
 
@@ -3693,7 +3751,7 @@ func shelf_rot(si: int) -> int:
 	var sp = Game.shelf_pos.get(str(si))
 	if Game.mode == "career" and sp is Array and sp.size() >= 3:
 		return int(sp[2]) % 2
-	return 0
+	return _shelf_def_rot(si)
 
 
 # повернуть стеллаж на 90° вокруг его центра (вместе с полками, табличками и коробками в переноске)
@@ -3756,18 +3814,28 @@ func _shelf_half(rr: int) -> Vector2:
 
 
 func _wh_back_z() -> float:
-	return -10.9 if Game.lvl("expand") > 0 else -5.5
+	return Game.wh_back() + 0.1
+
+
+# границы склада по x для прямоугольника (с нишами — шире, но только в глубине)
+func _wh_x(cz: float, hz: float) -> Vector2:
+	var l := -6.9
+	var r := 6.9
+	if cz + hz <= Game.WING_FRONT - 0.05:
+		l = Game.wh_left() + 0.1
+		r = Game.wh_right() - 0.1
+	return Vector2(l, r)
 
 
 # прилипание: к стенам склада и вплотную к соседним стеллажам (в ряд или спина к спине)
 func _shelf_snap(si: int, c: Vector3) -> Vector3:
 	var h := _shelf_half(shelf_units[si]["r"])
 	var sn := 0.35
-	var ix := 6.9
-	if c.x + h.x > ix - sn:
-		c.x = ix - h.x
-	if c.x - h.x < -ix + sn:
-		c.x = -ix + h.x
+	var bx := _wh_x(c.z, h.y)
+	if c.x + h.x > bx.y - sn:
+		c.x = bx.y - h.x
+	if c.x - h.x < bx.x + sn:
+		c.x = bx.x + h.x
 	if c.z - h.y < _wh_back_z() + sn:
 		c.z = _wh_back_z() + h.y
 	for k in shelf_units.size():
@@ -3814,7 +3882,8 @@ func _box_free(center: Vector3, ext: Vector3, si: int) -> bool:
 func _shelf_ok(si: int, c: Vector3) -> bool:
 	var rr: int = shelf_units[si]["r"]
 	var h := _shelf_half(rr)
-	if c.z + h.y > -2.55 or abs(c.x) + h.x > 6.92 or c.z - h.y < _wh_back_z() - 0.02:
+	var bx := _wh_x(c.z, h.y)
+	if c.z + h.y > -2.55 or c.x + h.x > bx.y + 0.02 or c.x - h.x < bx.x - 0.02 or c.z - h.y < _wh_back_z() - 0.02:
 		return false
 	# само место: чуть меньше габарита, чтобы впритык к стене/соседу проходило
 	if not _box_free(c + Vector3(0, 1.2, 0), Vector3(h.x - 0.03, 1.0, h.y - 0.03), si):
@@ -3831,7 +3900,8 @@ func _shelf_ok(si: int, c: Vector3) -> bool:
 		var off := Vector3(0, 0, sd * (h.y + 0.33)) if rr == 0 else Vector3(sd * (h.x + 0.33), 0, 0)
 		var ext := Vector3(h.x - 0.1, 0.8, 0.3) if rr == 0 else Vector3(0.3, 0.8, h.y - 0.1)
 		var ac: Vector3 = c + off
-		if abs(ac.x) + ext.x > 6.9 or ac.z - ext.z < _wh_back_z():
+		var abx := _wh_x(ac.z, ext.z)
+		if ac.x + ext.x > abx.y or ac.x - ext.x < abx.x or ac.z - ext.z < _wh_back_z():
 			continue
 		var blocked := false
 		for k in shelf_units.size():
@@ -4092,7 +4162,7 @@ func _drop_carry(cancel: bool) -> void:
 				q.sleeping = false
 		carry_parcels = []
 		var c: Vector3 = u["c"]
-		if c.distance_to(SHELF_POS[carry_shelf]) < 0.01 and u["r"] == 0:
+		if c.distance_to(_shelf_def_pos(carry_shelf)) < 0.01 and u["r"] == _shelf_def_rot(carry_shelf):
 			Game.shelf_pos.erase(str(carry_shelf))
 		else:
 			Game.shelf_pos[str(carry_shelf)] = [c.x, c.z, u["r"]]
@@ -6260,7 +6330,7 @@ func _build_mirror() -> void:
 	if not ResourceLoader.exists("res://assets/props/mirror.png") or not load("res://scripts/paperdoll.gd").available():
 		return
 	mirror = load("res://scripts/mirror.gd").new()
-	var z := -10.82 if Game.lvl("expand") > 0 else -5.42
+	var z: float = Game.wh_back() + 0.18
 	mirror.translation = Vector3(-1.35, 0.25, z)  # висит на стене, стекло на уровне глаз
 	add_child(mirror)
 	mirror.build(self)
@@ -6324,7 +6394,7 @@ func _maga_summon() -> void:
 	var bx := "boxes_en/box_maga" if Settings.latin() else "boxes/box_maga"
 	p.setup("М-01", false, Vector3(0.38, 0.38, 0.38), tex(bx, false))
 	p.box_type = "living"
-	var spot := Vector3(6.4, 0.4, -9.6) if Game.lvl("expand") > 0 else Vector3(6.4, 0.4, -5.1)
+	var spot := Vector3(6.4, 0.4, Game.wh_back() + 0.5)
 	p.translation = spot
 	p.home = spot
 	p.sorted = true
@@ -7084,3 +7154,27 @@ func _coophosttest() -> void:
 		k += 1
 	print("HOST peers=", Net.peers)
 	_coop_host_go()
+
+
+# склад кусками: где встали стеллажи, видно ли ниши
+func _wingtest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.0), "timeout")
+	print("WING back=", Game.wh_back(), " l=", Game.wh_left(), " r=", Game.wh_right(), " cap=", Game.shelf_cap(), " shelves=", shelf_units.size())
+	for si in shelf_units.size():
+		var u: Dictionary = shelf_units[si]
+		print("  shelf ", si, " c=", u["c"], " r=", u["r"], " ok=", _shelf_ok(si, u["c"]), " h=", _shelf_half(u["r"]), " bx=", _wh_x(u["c"].z, _shelf_half(u["r"]).y), " back=", _wh_back_z(), " pl=", player.global_transform.origin)
+	for v in [["wing_back", Vector3(0, 0.05, -3.0), Vector3(0, 1.2, -9.0)], ["wing_left", Vector3(-3.0, 0.05, -5.5), Vector3(-8.5, 1.0, -6.5)],
+			["wing_right", Vector3(3.0, 0.05, -5.5), Vector3(8.5, 1.0, -6.5)]]:
+		player.global_transform.origin = v[1]
+		_aim_at(v[2], v[1])
+		yield(get_tree().create_timer(0.5), "timeout")
+		_save(dir + "/" + v[0] + ".png")
+	# дойти до ниши
+	player.global_transform.origin = Vector3(-5.0, 0.05, -6.0)
+	player.rotation.y = PI / 2
+	Input.action_press("move_forward")
+	yield(get_tree().create_timer(2.0), "timeout")
+	Input.action_release("move_forward")
+	print("walk into left wing x=", player.global_transform.origin.x)
+	get_tree().quit()

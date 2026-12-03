@@ -861,5 +861,13 @@
  "Удалить сохранение (нажми дважды)": "Delete save (press twice)",
  "Зайди к другу из списка или прими приглашение в Steam. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт).": "Join a friend from the list or accept a Steam invite. Want to host? Load your game and press «Invite friends» in the pause menu (while closed).",
  "Введи IP хоста. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт). Нужен открытый порт %d (UDP) или общий VPN.": "Enter the host's IP. Want to host? Load your game and press «Invite friends» in the pause menu (while closed). Needs open port %d (UDP) or a shared VPN.",
- "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "WAY TO THE HALL: while closed, the flap in the counter on the right is up. Walk out into the hall and place decor there."
+ "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "WAY TO THE HALL: while closed, the flap in the counter on the right is up. Walk out into the hall and place decor there.",
+ "Склад: назад": "Storeroom: back",
+ "Стена склада отодвигается на 2,7 м назад, +1 место под стеллаж": "The storeroom wall moves 2.7 m back, +1 shelf spot",
+ "Склад: влево": "Storeroom: left",
+ "Ниша слева в глубине склада, +1 место под стеллаж": "An alcove on the left at the back of the storeroom, +1 shelf spot",
+ "Склад: вправо": "Storeroom: right",
+ "Ниша справа в глубине склада, +1 место под стеллаж": "An alcove on the right at the back of the storeroom, +1 shelf spot",
+ "сначала расширь склад": "expand the storeroom first",
+ "сначала расширь склад назад": "expand the storeroom back first"
 }

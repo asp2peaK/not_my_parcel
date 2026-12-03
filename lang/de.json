@@ -861,5 +861,13 @@
  "Удалить сохранение (нажми дважды)": "Spielstand löschen (zweimal drücken)",
  "Зайди к другу из списка или прими приглашение в Steam. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт).": "Tritt einem Freund aus der Liste bei oder nimm eine Steam-Einladung an. Selbst hosten? Lade dein Spiel und drück im Pausemenü «Freunde einladen» (solange geschlossen).",
  "Введи IP хоста. Хочешь позвать к себе — загрузи свою игру и в паузе нажми «Позвать друзей» (пока пункт закрыт). Нужен открытый порт %d (UDP) или общий VPN.": "Gib die IP des Hosts ein. Selbst hosten? Lade dein Spiel und drück im Pausemenü «Freunde einladen» (solange geschlossen). Offener Port %d (UDP) oder gemeinsames VPN nötig.",
- "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "WEG IN DEN SAAL: solange geschlossen, ist die Klappe rechts in der Theke oben. Geh in den Saal und stell dort Deko auf."
+ "ПРОХОД В ЗАЛ: пока пункт закрыт, доска в стойке справа поднята. Выходи в зал и расставляй там декор.": "WEG IN DEN SAAL: solange geschlossen, ist die Klappe rechts in der Theke oben. Geh in den Saal und stell dort Deko auf.",
+ "Склад: назад": "Lager: nach hinten",
+ "Стена склада отодвигается на 2,7 м назад, +1 место под стеллаж": "Die Lagerwand rückt 2,7 m nach hinten, +1 Regalplatz",
+ "Склад: влево": "Lager: nach links",
+ "Ниша слева в глубине склада, +1 место под стеллаж": "Eine Nische links hinten im Lager, +1 Regalplatz",
+ "Склад: вправо": "Lager: nach rechts",
+ "Ниша справа в глубине склада, +1 место под стеллаж": "Eine Nische rechts hinten im Lager, +1 Regalplatz",
+ "сначала расширь склад": "erst das Lager erweitern",
+ "сначала расширь склад назад": "erst das Lager nach hinten erweitern"
 }

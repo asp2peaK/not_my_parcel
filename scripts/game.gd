@@ -5,7 +5,7 @@ const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы о�
 const SLOTS := 5
 var slot := 1  # текущий слот сохранения 1..5
 var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
-const VERSION := "0.20"
+const VERSION := "0.21"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
@@ -43,8 +43,10 @@ const UPGRADES := {
 	"shoes": ["Кроссовки скорохода", "Бегаешь на 25% быстрее", 2, [90, 195]],
 	"bell": ["Медный колокольчик", "Злые клиенты штрафуют на 2 меньше", 1, [60]],
 	"window": ["Окно выдачи", "+1 окно: больше клиентов и денег", 2, [120, 255]],
-	"shelf": ["Новый стеллаж", "+12 мест на складе", 3, [75, 165, 270]],
-	"expand": ["Снести стену склада", "Склад в 2 раза больше", 1, [225]],
+	"shelf": ["Новый стеллаж", "+12 мест на складе", 5, [75, 165, 270, 330, 390]],
+	"expand": ["Склад: назад", "Стена склада отодвигается на 2,7 м назад, +1 место под стеллаж", 2, [120, 165]],
+	"wing_l": ["Склад: влево", "Ниша слева в глубине склада, +1 место под стеллаж", 1, [150]],
+	"wing_r": ["Склад: вправо", "Ниша справа в глубине склада, +1 место под стеллаж", 1, [150]],
 	"freezer": ["Морозильный ларь", "Замороженные посылки (дороже)", 1, [150]],
 	"golem": ["Голем-охранник", "Ловит вора (потом минуту отдыхает), держит проклятые", 1, [300]],
 	"helper": ["Гоблин-помощник", "Сам носит посылки (иногда ворует)", 1, [330]],
@@ -55,7 +57,7 @@ const UPGRADES := {
 	"letters": ["Таблички с буквами", "Буквы на стеллажах: +2 за каждую посылку на своей полке", 1, [60]],
 	"paints": ["Краски для стеллажей", "Перекрашивай секции в свои цвета: клик по табличке, пока закрыто", 1, [75]],
 }
-const ORDER := ["letters", "window", "shelf", "expand", "cart", "shoes", "patience", "sorter", "freezer",
+const ORDER := ["letters", "window", "shelf", "expand", "wing_l", "wing_r", "cart", "shoes", "patience", "sorter", "freezer",
 	"amulet", "bell", "golem", "helper", "belt", "coffee", "camera", "catbed", "paints"]
 
 var day := 1
@@ -170,7 +172,7 @@ func start_chaos() -> void:
 	mode = "chaos"
 	day = 12
 	bank = 0
-	upgrades = {"window": 2, "shelf": 3, "expand": 1, "cart": 2, "shoes": 2, "freezer": 1, "sorter": 1}
+	upgrades = {"window": 2, "shelf": 3, "expand": 2, "cart": 2, "shoes": 2, "freezer": 1, "sorter": 1}
 	event = "rush"
 	tasks = []
 
@@ -226,8 +228,10 @@ func pay_rate() -> float:
 
 # что мешает купить (пустая строка, если можно)
 func blocked(id: String) -> String:
-	if id == "shelf" and lvl("shelf") >= 1 and lvl("expand") == 0:
-		return tr("сначала снеси стену")
+	if id == "shelf" and lvl("shelf") + 1 >= shelf_cap():
+		return tr("сначала расширь склад")
+	if id in ["wing_l", "wing_r"] and lvl("expand") == 0:
+		return tr("сначала расширь склад назад")
 	if id == "paints" and lvl("letters") == 0:
 		return tr("сначала купи таблички с буквами")
 	return ""
@@ -237,8 +241,30 @@ func windows() -> int:
 	return 1 + lvl("window")
 
 
+# склад кусками (v0.21): задняя стена и ниши слева/справа
+const WING_W := 2.6  # ширина ниши
+const WING_FRONT := -3.55  # ниша начинается за доской объявлений и порталом
+
+
+func wh_back() -> float:
+	return [-5.6, -8.3, -11.0][int(clamp(lvl("expand"), 0, 2))]
+
+
+func wh_left() -> float:
+	return -7.0 - (WING_W if lvl("wing_l") > 0 else 0.0)
+
+
+func wh_right() -> float:
+	return 7.0 + (WING_W if lvl("wing_r") > 0 else 0.0)
+
+
+# сколько стеллажей помещается: 2 + по одному за каждый кусок
+func shelf_cap() -> int:
+	return 2 + lvl("expand") + lvl("wing_l") + lvl("wing_r")
+
+
 func shelves() -> int:
-	return 1 + lvl("shelf")
+	return int(min(1 + lvl("shelf"), shelf_cap()))
 
 
 func buy(id: String) -> bool:
@@ -385,7 +411,7 @@ func save_game() -> void:
 		"decor": decor, "record": record, "tasks": tasks, "tasks_day": tasks_day,
 		"career_done": career_done, "chaos_best": chaos_best, "decor_pos": decor_pos,
 		"shelf_pos": shelf_pos, "letter_colors": letter_colors,
-		"last_reviews": last_reviews, "hardcore": hardcore, "hc_best": hc_best, "tampered": tampered, "v16": true})
+		"last_reviews": last_reviews, "hardcore": hardcore, "hc_best": hc_best, "tampered": tampered, "v16": true, "v21": true})
 	# подпись в конце файла: если сейв подправят руками, игра заметит (и ничего не сломает)
 	f.store_string(txt + "\n#" + (txt + SAVE_SALT).sha256_text())
 	f.close()
@@ -431,6 +457,8 @@ func load_game() -> bool:
 	last_reviews = d.get("last_reviews", [])
 	hardcore = bool(d.get("hardcore", false))
 	hc_best = int(d.get("hc_best", 0))
+	if not d.has("v21") and int(upgrades.get("expand", 0)) == 1:
+		upgrades["expand"] = 2  # «снести стену» = оба шага назад
 	if not d.has("v16") and (day > 1 or tutorial_done):
 		upgrades["letters"] = 1  # буквы стали улучшением в 0.16: старым сейвам — даром
 	mode = "career"
