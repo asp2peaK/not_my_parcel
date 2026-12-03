@@ -34,8 +34,7 @@ func _ready() -> void:
 			get_tree().change_scene("res://main.tscn")
 			return
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	anchor_right = 1
-	anchor_bottom = 1
+	Settings.fit_ui(self)  # меню 640x360 по центру, фон — на весь экран
 	var data = load("res://fonts/DejaVuSans-Bold.ttf")
 	font_big = DynamicFont.new()
 	font_big.font_data = data
@@ -50,17 +49,15 @@ func _ready() -> void:
 
 	var bg := ColorRect.new()
 	bg.color = Color(0.07, 0.05, 0.07)
-	bg.anchor_right = 1
-	bg.anchor_bottom = 1
 	add_child(bg)
+	Settings.cover(bg)
 	if ResourceLoader.exists("res://assets/ui/menu_bg.png"):
 		var bgtex := TextureRect.new()
 		bgtex.texture = load("res://assets/ui/menu_bg.png")
 		bgtex.expand = true
 		bgtex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bgtex.anchor_right = 1
-		bgtex.anchor_bottom = 1
 		add_child(bgtex)
+		Settings.cover(bgtex)
 	else:
 		# временный фон: клиенты в очереди
 		var x := 30
@@ -795,9 +792,8 @@ func _studio_splash() -> void:
 	# заставка «2peaK's Studio»: держится пару секунд, клик или клавиша пропускает
 	_splash = ColorRect.new()
 	_splash.color = Color(0.07, 0.05, 0.07)
-	_splash.anchor_right = 1
-	_splash.anchor_bottom = 1
 	add_child(_splash)
+	Settings.cover(_splash)
 	var bgtex := TextureRect.new()
 	bgtex.texture = load("res://assets/ui/splash.png")
 	bgtex.expand = true

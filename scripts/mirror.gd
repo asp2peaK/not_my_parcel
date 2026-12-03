@@ -42,7 +42,8 @@ func build(m) -> void:
 	add_child(fr)
 	main._clickable(fr, Vector3(0.53, 1.15, 0.06), tr("[ЛКМ/E] Зеркало: сменить внешность"), "_open_mirror")
 	vp = Viewport.new()
-	vp.size = Vector2(204, 360)
+	_apply_quality()
+	Settings.connect("gfx_changed", self, "_apply_quality")
 	# v_flip у вьюпорта в GLES2 переворачивает и порядок вершин: пол и стойка пропадали из отражения.
 	# Поэтому картинку переворачиваем в материале стекла (uv по Y)
 	vp.render_target_update_mode = Viewport.UPDATE_ALWAYS
@@ -84,7 +85,23 @@ var _last_pos := Vector3.ZERO
 var _spd := 0.0
 
 
+var _frame := 0
+
+
+# качество отражения: размер картинки и как часто она обновляется
+func _apply_quality() -> void:
+	if vp == null:
+		return
+	var q: int = int(clamp(Settings.mirror_q, 0, 2))
+	vp.size = [Vector2(102, 180), Vector2(153, 270), Vector2(204, 360)][q]
+	vp.render_target_update_mode = Viewport.UPDATE_ALWAYS
+
+
 func _process(_d: float) -> void:
+	if vp and Settings.mirror_q == 0:
+		# низкая графика: зеркало обновляется через кадр
+		_frame += 1
+		vp.render_target_update_mode = Viewport.UPDATE_ONCE if _frame % 2 == 0 else Viewport.UPDATE_DISABLED
 	if main == null or main.player == null:
 		return
 	var p = main.player

@@ -145,6 +145,12 @@ var maga_c = null
 var maga_pending := false
 var _squeak_t := 0.0
 var hud_power: Label
+var power_meter: Control  # шкала силы броска из листа 79 (если картинок нет — старая текстовая)
+var power_fill: Control
+var power_mark: TextureRect
+var power_icon: TextureRect
+var power_icons := []
+var power_slot := Vector3()  # x, y прорези в рамке и её ширина
 var hud_panel: PanelContainer
 var hud_panel_text: Label
 var _flash_id := 0
@@ -390,6 +396,8 @@ func _ready() -> void:
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
 		_lowtest()
+	if "--shotpower" in OS.get_cmdline_args():
+		_powertest()
 	if "--shotwing" in OS.get_cmdline_args():
 		_wingtest()
 	if "--shotcoophost" in OS.get_cmdline_args():
@@ -720,7 +728,7 @@ func _build_props() -> void:
 		var ll := OmniLight.new()
 		ll.light_color = Color(1.0, 0.75, 0.4)
 		ll.light_energy = 0.9
-		ll.omni_range = 3.5
+		ll.omni_range = 3.5 if Settings.lights_q > 0 else 2.2  # низкая графика: свет фонаря задевает меньше всего
 		ll.translation = Vector3(lx, 2.45, 0.25)
 		add_child(ll)
 		lanterns.append([ls, ll, 0.0])
@@ -3000,10 +3008,9 @@ func _build_hud() -> void:
 	layer.pause_mode = Node.PAUSE_MODE_PROCESS
 	add_child(layer)
 	var root := Control.new()
-	root.anchor_right = 1
-	root.anchor_bottom = 1
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	Settings.fit_ui(root)  # интерфейс 640x360 по центру при любом соотношении сторон
 
 	var cross := _label(root, font_big, Vector2(316, 170))
 	cross.text = "+"
@@ -3037,6 +3044,7 @@ func _build_hud() -> void:
 	hud_power = _label(root, font_big, Vector2(20, 190))
 	hud_power.rect_size = Vector2(600, 20)
 	hud_power.align = Label.ALIGN_CENTER
+	_build_power_meter(root)
 
 	for i in 5:
 		var fm: DynamicFont = font_big.duplicate()
@@ -3190,7 +3198,15 @@ func _process(_delta: float) -> void:
 		l.rect_size = Vector2(l.rect_size.x, 0)
 	hud_hint.rect_position.y = 336 - hud_hint.rect_size.y
 	# Шкала силы броска
-	if player and player.charging:
+	if power_meter:
+		power_meter.visible = player != null and player.charging
+		if power_meter.visible:
+			var ch: float = clamp(player.charge, 0.0, 1.0)
+			power_fill.rect_size.x = max(1.0, power_slot.z * ch)
+			power_mark.rect_position.x = power_slot.x + power_slot.z * ch - power_mark.rect_size.x / 2.0
+			power_icon.texture = power_icons[0 if ch < 0.35 else (2 if ch > 0.75 else 1)]
+		hud_power.text = ""
+	elif player and player.charging:
 		var n := int(round(player.charge * 10.0))
 		var bar := ""
 		for i in 10:
@@ -3221,7 +3237,7 @@ func _process(_delta: float) -> void:
 		bl.text = c.bubble_text
 		bl.add_color_override("font_color", c.bubble_color)
 		bl.rect_size = Vector2(150, 0)
-		var sp: Vector2 = player.cam.unproject_position(head)
+		var sp: Vector2 = player.cam.unproject_position(head) - Settings.ui_offset()
 		var pk: float = c.get("pat_k") if c.get("pat_k") != null else -1.0
 		var mt: Control = hud_meters[i]
 		mt.visible = pk >= 0.0
@@ -6370,10 +6386,9 @@ func _maga_summon() -> void:
 	# розовая вспышка
 	var fl := ColorRect.new()
 	fl.color = Color(1.0, 0.45, 0.75, 0.45)
-	fl.anchor_right = 1
-	fl.anchor_bottom = 1
 	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_center.get_parent().add_child(fl)
+	Settings.cover(fl)
 	var tw := create_tween()
 	tw.tween_property(fl, "color:a", 0.0, 1.2)
 	tw.tween_callback(fl, "queue_free")
@@ -7177,4 +7192,64 @@ func _wingtest() -> void:
 	yield(get_tree().create_timer(2.0), "timeout")
 	Input.action_release("move_forward")
 	print("walk into left wing x=", player.global_transform.origin.x)
+	get_tree().quit()
+
+
+func _build_power_meter(root: Control) -> void:
+	if not ResourceLoader.exists("res://assets/ui/throw_frame.png"):
+		return
+	var info := {"slot": [50, 14, 230, 15]}
+	var f := File.new()
+	if f.open("res://assets/ui/throw_meter.json", File.READ) == OK:
+		var d = parse_json(f.get_as_text())
+		f.close()
+		if typeof(d) == TYPE_DICTIONARY:
+			info = d
+	var fr: Texture = load("res://assets/ui/throw_frame.png")
+	power_meter = Control.new()
+	power_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	power_meter.rect_size = fr.get_size() + Vector2(40, 12)
+	power_meter.rect_position = Vector2(320 - fr.get_width() / 2.0, 214)
+	power_meter.visible = false
+	root.add_child(power_meter)
+	var sl: Array = info["slot"]
+	power_slot = Vector3(sl[0], sl[1] + 10, sl[2])
+	var fb := TextureRect.new()
+	fb.texture = fr
+	fb.rect_position = Vector2(0, 10)
+	power_meter.add_child(fb)
+	# заливка: картинка во всю прорезь, видна только левая часть (clip)
+	var clip := Control.new()
+	clip.rect_clip_content = true
+	clip.rect_position = Vector2(sl[0], sl[1] + 10)
+	clip.rect_size = Vector2(sl[2], sl[3])
+	power_meter.add_child(clip)
+	var full := TextureRect.new()
+	full.texture = load("res://assets/ui/throw_fill.png")
+	full.expand = true
+	full.stretch_mode = TextureRect.STRETCH_SCALE
+	full.rect_size = Vector2(sl[2], sl[3])
+	clip.add_child(full)
+	power_fill = clip
+	power_mark = TextureRect.new()
+	power_mark.texture = load("res://assets/ui/throw_marker.png")
+	power_mark.rect_position = Vector2(sl[0], 10 + sl[1] - power_mark.texture.get_height() + 4)
+	power_mark.rect_size = power_mark.texture.get_size()
+	power_meter.add_child(power_mark)
+	for n in ["weak", "normal", "strong"]:
+		power_icons.append(load("res://assets/ui/throw_%s.png" % n))
+	power_icon = TextureRect.new()
+	power_icon.rect_position = Vector2(fr.get_width() + 6, 10 + (fr.get_height() - 22) / 2.0)
+	power_meter.add_child(power_icon)
+
+
+func _powertest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	for v in [0.2, 0.6, 0.95]:
+		player.charging = true
+		player.charge = v
+		yield(get_tree().create_timer(0.3), "timeout")
+		_save(dir + "/power_%d.png" % int(v * 100))
+	player.charging = false
 	get_tree().quit()

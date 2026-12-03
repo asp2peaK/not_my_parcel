@@ -4,6 +4,10 @@ extends PanelContainer
 signal closed
 
 var font: Font
+var _res_list := []
+var _gfx_opt: OptionButton
+var _aa_opt: OptionButton
+var _sharp_opt: OptionButton
 
 
 func build(f: Font) -> void:
@@ -30,7 +34,7 @@ func build(f: Font) -> void:
 	left.add_child(grid)
 	_slider(grid, tr("Музыка"), Settings.music, "_on_music")
 	_slider(grid, tr("Звуки"), Settings.sfx, "_on_sfx")
-	_slider(grid, tr("Чувствительность мыши"), (Settings.sens - 0.3) / 1.7, "_on_sens")
+	_slider(grid, tr("Мышь"), (Settings.sens - 0.3) / 1.7, "_on_sens")
 	var fs := CheckBox.new()
 	fs.text = tr("Полный экран")
 	fs.pressed = Settings.fullscreen
@@ -38,11 +42,15 @@ func build(f: Font) -> void:
 	fs.connect("toggled", self, "_on_fs")
 	left.add_child(fs)
 	var vs := CheckBox.new()
-	vs.text = tr("Вертикальная синхронизация")
+	vs.text = tr("V-Sync")
 	vs.pressed = Settings.vsync
 	vs.add_font_override("font", font)
 	vs.connect("toggled", self, "_on_vsync")
 	left.add_child(vs)
+	var hz := Settings.monitor_hz()
+	var caps := [0, 30, 60, 120, 144, -1]
+	var cap_names := [tr("Монитор (%d Гц)") % hz, "30", "60", "120", "144", tr("Без ограничения")]
+	_opt_row(left, tr("Кадры/с  "), cap_names, max(0, caps.find(Settings.fps_cap)), "_on_fps")
 	var row := HBoxContainer.new()
 	right.add_child(row)
 	var l := Label.new()
@@ -51,11 +59,21 @@ func build(f: Font) -> void:
 	row.add_child(l)
 	var ob := OptionButton.new()
 	ob.add_font_override("font", font)
-	for r in Settings.RESOLUTIONS:
+	_res_list = Settings.resolutions()
+	ob.add_item(tr("Авто"))
+	for r in _res_list:
 		ob.add_item("%d x %d" % [r.x, r.y])
-	ob.selected = Settings.res_idx
+	ob.selected = _res_list.find(Settings.res) + 1
 	ob.connect("item_selected", self, "_on_res")
 	row.add_child(ob)
+	# соотношение сторон: на весь экран (4:3, 16:10, 21:9 — интерфейс по центру) или 16:9 с полосами
+	var ar := _opt_row(left, tr("Экран  "), [tr("Весь экран"), tr("16:9 с полосами")], 0 if Settings.aspect == "auto" else 1, "_on_aspect")
+	ar.hint_tooltip = tr("«Весь экран»: картинка заполняет монитор при любом соотношении сторон, интерфейс остаётся по центру.")
+	# пресет графики
+	_gfx_opt = _opt_row(right, tr("Графика  "), [tr("Низкая"), tr("Средняя"), tr("Высокая"), tr("Своя")],
+		["low", "medium", "high"].find(Settings.gfx) if Settings.gfx in ["low", "medium", "high"] else 3, "_on_gfx")
+	_gfx_opt.hint_tooltip = tr("Низкая: пиксельная картинка 640x360, без сглаживания, зеркало попроще. Для слабых видеокарт.")
+	_aa_opt = _opt_row(left, tr("Сглаживание  "), [tr("Выкл"), "2x", "4x"], Settings.msaa, "_on_msaa")
 	var row2 := HBoxContainer.new()
 	right.add_child(row2)
 	var l2 := Label.new()
@@ -69,6 +87,7 @@ func build(f: Font) -> void:
 	q.selected = 0 if Settings.sharp else 1
 	q.connect("item_selected", self, "_on_sharp")
 	row2.add_child(q)
+	_sharp_opt = q
 	var row3 := HBoxContainer.new()
 	right.add_child(row3)
 	var l3 := Label.new()
@@ -124,7 +143,8 @@ func build(f: Font) -> void:
 	lb.connect("pressed", Settings, "open_logs")
 	row5.add_child(lb)
 	var sm := CheckBox.new()
-	sm.text = tr("Режим стримера (скрыть ники и IP)")
+	sm.text = tr("Режим стримера")
+	sm.hint_tooltip = tr("Режим стримера (скрыть ники и IP)")
 	sm.pressed = Settings.streamer
 	sm.add_font_override("font", font)
 	sm.connect("toggled", self, "_on_streamer")
@@ -188,7 +208,7 @@ func _slider(row: Control, text: String, value: float, cb: String) -> void:
 	s.max_value = 1
 	s.step = 0.05
 	s.value = value
-	s.rect_min_size = Vector2(110, 16)
+	s.rect_min_size = Vector2(90, 16)
 	s.connect("value_changed", self, cb)
 	row.add_child(s)
 
@@ -219,13 +239,67 @@ func _on_vsync(on: bool) -> void:
 
 
 func _on_res(i: int) -> void:
-	Settings.res_idx = i
+	Settings.res = Vector2.ZERO if i == 0 else _res_list[i - 1]
 	Settings.apply()
 
 
 func _on_sharp(i: int) -> void:
 	Settings.sharp = i == 0
+	_custom_gfx()
 	Settings.apply()
+
+
+func _on_aspect(i: int) -> void:
+	Settings.aspect = "auto" if i == 0 else "16:9"
+	Settings.apply()
+
+
+func _on_fps(i: int) -> void:
+	Settings.fps_cap = [0, 30, 60, 120, 144, -1][i]
+	Settings.apply()
+
+
+func _on_gfx(i: int) -> void:
+	if i == 3:
+		Settings.gfx = "custom"
+		return
+	Settings.apply_preset(["low", "medium", "high"][i])
+	if _sharp_opt:
+		_sharp_opt.selected = 0 if Settings.sharp else 1
+	if _aa_opt:
+		_aa_opt.selected = Settings.msaa
+	Settings.apply()
+	Settings.emit_signal("gfx_changed")
+
+
+func _on_msaa(i: int) -> void:
+	Settings.msaa = i
+	_custom_gfx()
+	Settings.apply()
+
+
+# ручная правка после пресета — уже «Своя»
+func _custom_gfx() -> void:
+	Settings.gfx = "custom"
+	if _gfx_opt:
+		_gfx_opt.selected = 3
+
+
+func _opt_row(parent: Control, text: String, items: Array, sel: int, cb: String) -> OptionButton:
+	var r := HBoxContainer.new()
+	parent.add_child(r)
+	var l := Label.new()
+	l.text = text
+	l.add_font_override("font", font)
+	r.add_child(l)
+	var o := OptionButton.new()
+	o.add_font_override("font", font)
+	for it in items:
+		o.add_item(it)
+	o.selected = sel
+	o.connect("item_selected", self, cb)
+	r.add_child(o)
+	return o
 
 
 func _on_lang(i: int) -> void:

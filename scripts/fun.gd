@@ -59,6 +59,7 @@ func setup(m) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
+	Settings.fit_layer(layer)
 	var fnt = load("res://fonts/main_font.tres")
 	hud_curse = Label.new()
 	hud_curse.align = Label.ALIGN_CENTER
@@ -80,6 +81,7 @@ func setup(m) -> void:
 	stun_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stun_vig.modulate.a = 0.0
 	layer.add_child(stun_vig)
+	Settings.cover(stun_vig)
 	hud_stars = Control.new()
 	hud_stars.visible = false
 	hud_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE

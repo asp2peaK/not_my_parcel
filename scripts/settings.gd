@@ -10,6 +10,26 @@ var fullscreen := false
 var res_idx := 1
 var sens := 1.0
 var vsync := true
+# v0.22: экран и графика
+var res := Vector2.ZERO  # размер окна; ноль — сам подбираем под монитор
+var aspect := "auto"  # auto — картинка на весь экран при любом соотношении сторон; "16:9" — с полосами
+var fps_cap := 0  # 0 — частота монитора, -1 — без ограничения, иначе число кадров
+var gfx := "medium"  # low / medium / high / custom
+var msaa := 0  # 0 выкл, 1 — 2x, 2 — 4x
+var mirror_q := 2  # 0..2: размер и частота отражения в зеркале
+var lights_q := 1  # 0 — без фонарей над окнами и с меньшим числом ламп
+const GFX_PRESETS := {
+	"low": {"sharp": false, "msaa": 0, "mirror_q": 0, "lights_q": 0},
+	"medium": {"sharp": true, "msaa": 0, "mirror_q": 2, "lights_q": 1},
+	"high": {"sharp": true, "msaa": 2, "mirror_q": 2, "lights_q": 1},
+}
+const STD_RES := [Vector2(960, 540), Vector2(1024, 768), Vector2(1280, 720), Vector2(1280, 800), Vector2(1280, 960),
+	Vector2(1366, 768), Vector2(1440, 900), Vector2(1600, 900), Vector2(1600, 1200), Vector2(1680, 1050),
+	Vector2(1920, 1080), Vector2(1920, 1200), Vector2(2560, 1080), Vector2(2560, 1440), Vector2(3440, 1440),
+	Vector2(3840, 2160)]
+signal ui_resized
+signal gfx_changed  # пресет графики сменился: зеркало и лампы подстраиваются
+var _fitted := []  # [узел, "fit" | "cover" | "layer"]
 const KEY_NAMES := {"move_forward": "Вперёд", "move_back": "Назад", "move_left": "Влево",
 	"move_right": "Вправо", "grab": "Взять / зажать — швырнуть", "place": "Поставить",
 	"interact": "Взять / поставить / нажать", "restart": "Переиграть смену", "shop": "Магазин после смены"}
@@ -53,6 +73,8 @@ func _ready() -> void:
 	if not lang_saved:
 		lang = os_lang()
 	for a in OS.get_cmdline_args():
+		if a.begins_with("--gfx="):  # тест пресетов графики
+			apply_preset(a.substr(6))
 		if a.begins_with("--lang="):
 			lang = a.substr(7)
 	apply()
@@ -177,15 +199,30 @@ func apply() -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), sfx <= 0.01)
 	OS.vsync_enabled = vsync
 	get_tree().set_screen_stretch(SceneTree.STRETCH_MODE_2D if sharp else SceneTree.STRETCH_MODE_VIEWPORT,
-		SceneTree.STRETCH_ASPECT_KEEP, Vector2(640, 360))
+		SceneTree.STRETCH_ASPECT_EXPAND if aspect == "auto" else SceneTree.STRETCH_ASPECT_KEEP, Vector2(640, 360))
+	# кадры: при вертикальной синхронизации их держит монитор, без неё — наш предел
+	if fps_cap == 0:
+		Engine.target_fps = 0 if vsync else monitor_hz()
+	else:
+		Engine.target_fps = max(0, fps_cap)
+	get_viewport().msaa = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(clamp(msaa, 0, 2))]
+	if not get_viewport().is_connected("size_changed", self, "_on_root_resized"):
+		get_viewport().connect("size_changed", self, "_on_root_resized")
+	call_deferred("_on_root_resized")
 	TranslationServer.set_locale(lang)
 	if OS.has_feature("standalone") or not OS.has_feature("editor"):
 		OS.window_fullscreen = fullscreen
 		if not fullscreen:
 			# окно размером с экран уходит под панель задач и заголовок: низ картинки пропадал.
 			# Если выбранный размер не влезает в рабочую область — просто разворачиваем окно
-			var want: Vector2 = RESOLUTIONS[res_idx]
 			var scr: Vector2 = OS.get_screen_size()
+			var want: Vector2 = res
+			if want == Vector2.ZERO:
+				# первый запуск: самое большое из 16:9, что влезает с запасом под панель задач
+				want = Vector2(960, 540)
+				for r in [Vector2(1280, 720), Vector2(1600, 900), Vector2(1920, 1080)]:
+					if r.x <= scr.x - 80 and r.y <= scr.y - 120:
+						want = r
 			if want.x > scr.x - 20 or want.y > scr.y - 90:
 				OS.window_maximized = true
 			else:
@@ -194,14 +231,108 @@ func apply() -> void:
 				OS.center_window()
 
 
+# размеры окна, которые влезают в монитор (плюс родной размер монитора)
+func resolutions() -> Array:
+	var scr: Vector2 = OS.get_screen_size()
+	var out := []
+	for r in STD_RES:
+		if r.x <= scr.x and r.y <= scr.y:
+			out.append(r)
+	if not scr in out and scr.x >= 640:
+		out.append(scr)
+	if out.empty():
+		out.append(Vector2(960, 540))
+	out.sort_custom(self, "_res_less")
+	return out
+
+
+func _res_less(a: Vector2, b: Vector2) -> bool:
+	return a.x < b.x or (a.x == b.x and a.y < b.y)
+
+
+func monitor_hz() -> int:
+	var hz: float = OS.get_screen_refresh_rate()
+	if is_nan(hz) or hz < 24.0:
+		return 60
+	return int(round(hz))
+
+
+func apply_preset(name: String) -> void:
+	gfx = name
+	if GFX_PRESETS.has(name):
+		for k in GFX_PRESETS[name]:
+			set(k, GFX_PRESETS[name][k])
+
+
+# смещение интерфейса 640x360 к центру экрана, когда соотношение сторон не 16:9
+func ui_offset() -> Vector2:
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	return ((vs - Vector2(640, 360)) / 2.0).floor()
+
+
+# интерфейс рисуется в прямоугольнике 640x360 по центру, 3D — на весь экран
+func fit_ui(c: Control) -> void:
+	_fitted.append([c, "fit"])
+	_refit_one(c, "fit")
+
+
+# фон или затемнение внутри fit_ui-узла: растягиваем на весь экран
+func cover(c: Control) -> void:
+	_fitted.append([c, "cover"])
+	_refit_one(c, "cover")
+
+
+func fit_layer(l: CanvasLayer) -> void:
+	_fitted.append([l, "layer"])
+	_refit_one(l, "layer")
+
+
+func _refit_one(n, how: String) -> void:
+	var off := ui_offset()
+	if how == "fit":
+		n.anchor_left = 0
+		n.anchor_top = 0
+		n.anchor_right = 0
+		n.anchor_bottom = 0
+		n.rect_position = off
+		n.rect_size = Vector2(640, 360)
+	elif how == "cover":
+		n.anchor_left = 0
+		n.anchor_top = 0
+		n.anchor_right = 1
+		n.anchor_bottom = 1
+		n.margin_left = -off.x
+		n.margin_top = -off.y
+		n.margin_right = off.x
+		n.margin_bottom = off.y
+	else:
+		n.offset = off
+
+
+func _on_root_resized() -> void:
+	var keep := []
+	for e in _fitted:
+		if is_instance_valid(e[0]):
+			_refit_one(e[0], e[1])
+			keep.append(e)
+	_fitted = keep
+	emit_signal("ui_resized")
+
+
 func save_cfg() -> void:
 	var c := ConfigFile.new()
 	c.set_value("audio", "music", music)
 	c.set_value("audio", "sfx", sfx)
 	c.set_value("video", "fullscreen", fullscreen)
-	c.set_value("video", "res_idx", res_idx)
 	c.set_value("video", "vsync", vsync)
 	c.set_value("video", "sharp", sharp)
+	c.set_value("video", "res", res)
+	c.set_value("video", "aspect", aspect)
+	c.set_value("video", "fps_cap", fps_cap)
+	c.set_value("video", "gfx", gfx)
+	c.set_value("video", "msaa", msaa)
+	c.set_value("video", "mirror_q", mirror_q)
+	c.set_value("video", "lights_q", lights_q)
 	c.set_value("game", "lang", lang)
 	lang_saved = true
 	c.set_value("game", "twitch", twitch)
@@ -225,6 +356,17 @@ func load_cfg() -> void:
 	res_idx = int(clamp(c.get_value("video", "res_idx", res_idx), 0, RESOLUTIONS.size() - 1))
 	vsync = c.get_value("video", "vsync", vsync)
 	sharp = c.get_value("video", "sharp", sharp)
+	if c.has_section_key("video", "res"):
+		var rv = c.get_value("video", "res", res)
+		res = rv if typeof(rv) == TYPE_VECTOR2 else Vector2.ZERO
+	elif c.has_section_key("video", "res_idx"):
+		res = RESOLUTIONS[res_idx]  # старый список размеров
+	aspect = str(c.get_value("video", "aspect", aspect))
+	fps_cap = int(c.get_value("video", "fps_cap", fps_cap))
+	gfx = str(c.get_value("video", "gfx", gfx))
+	msaa = int(c.get_value("video", "msaa", msaa))
+	mirror_q = int(c.get_value("video", "mirror_q", mirror_q))
+	lights_q = int(c.get_value("video", "lights_q", lights_q))
 	if c.has_section_key("game", "lang"):
 		lang = str(c.get_value("game", "lang", lang))
 		lang_saved = lang in LANGS

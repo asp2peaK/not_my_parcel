@@ -51,6 +51,7 @@ func _ready() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 90
 	add_child(_layer)
+	Settings.call_deferred("fit_layer", _layer)
 
 
 # GodotSteam: без steamInitEx() достижения в Steam не уходят.

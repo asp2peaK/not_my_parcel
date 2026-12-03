@@ -81,9 +81,8 @@ func _show(d: int) -> void:
 	root.add_child(panel)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
-	dim.anchor_right = 1
-	dim.anchor_bottom = 1
 	panel.add_child(dim)
+	Settings.cover(dim)
 	var paper := TextureRect.new()
 	if ResourceLoader.exists("res://assets/ui/letter.png"):
 		paper.texture = load("res://assets/ui/letter.png")
