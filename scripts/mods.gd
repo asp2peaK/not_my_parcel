@@ -38,7 +38,7 @@ var restart_needed := false
 var _cfg := ConfigFile.new()
 # скрипты, которые только украшают (бумбокс из комплекта): достижения не выключают.
 # Сверяем по контрольной сумме: правленый скрипт уже считается «меняющим игру»
-const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf", "ac24f879ab4512e0796d464acb7d7c53894757df716750f124c25f9aa43b9d02"]
+const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf", "ac24f879ab4512e0796d464acb7d7c53894757df716750f124c25f9aa43b9d02", "c36d5f77de428ef507ceb6fae85355d7d254a0124682cc35562fff677ac86349"]
 
 
 func _enter_tree() -> void:

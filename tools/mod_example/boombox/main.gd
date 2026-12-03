@@ -29,6 +29,7 @@ func _mod_ready(mods_api, mod_dir: String) -> void:
 	dir = mod_dir
 	id = mod_dir.get_file()
 	_scan_tracks()
+	print("Boombox: ", tracks.size(), " track(s) in ", dir.plus_file("music"))
 	player = AudioStreamPlayer.new()
 	player.pause_mode = Node.PAUSE_MODE_PROCESS
 	add_child(player)
@@ -104,6 +105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _press(_body) -> void:
+	print("Boombox: pressed, playing=", cur_name, " tracks=", tracks.size())
 	if cur >= 0 or cur_name != "":
 		_set_local(false, "")
 		_send(false, "", 0)
@@ -146,6 +148,8 @@ func _set_local(on: bool, n: String) -> void:
 		return
 	var st = _stream_for(n)
 	if st == null:
+		print("Boombox: can't load ", n)
+		api.flash(tr_mod("Can't play this file: ") + n + "\n" + tr_mod("Use .ogg or PCM 16-bit .wav."), 4.0)
 		return
 	cur = _index_of(n)
 	cur_name = n
@@ -153,6 +157,7 @@ func _set_local(on: bool, n: String) -> void:
 	player.play()
 	_mute_game_music(true)
 	_show_state()
+	print("Boombox: play ", n, " len=", st.get_length(), " vol_db=", player.volume_db, " bus=", player.bus, " master_mute=", AudioServer.is_bus_mute(0), " master_db=", AudioServer.get_bus_volume_db(0))
 	api.flash("♪ " + n.get_basename(), 2.0)
 
 
@@ -300,6 +305,8 @@ const TR := {
 	"[LMB/E] Boombox: play / stop   [N] next track": {"ru": "[ЛКМ/E] Бумбокс: вкл / выкл   [N] следующий трек", "de": "[LMT/E] Boombox: an / aus   [N] nächster Track", "es": "[Clic/E] Radiocasete: on / off   [N] siguiente pista"},
 	"Only one track in the music folder.": {"ru": "В папке music только один трек.", "de": "Nur ein Track im Ordner music.", "es": "Solo hay una pista en la carpeta music."},
 	"No music yet: put .ogg / .mp3 / .wav into the boombox mod's music folder.": {"ru": "Музыки нет: положи .ogg / .mp3 / .wav в папку music мода «Бумбокс».", "de": "Keine Musik: leg .ogg / .mp3 / .wav in den Ordner music des Boombox-Mods.", "es": "No hay música: pon .ogg / .mp3 / .wav en la carpeta music del mod."},
+	"Can't play this file: ": {"ru": "Не получается включить файл: ", "de": "Datei lässt sich nicht abspielen: ", "es": "No se puede reproducir: "},
+	"Use .ogg or PCM 16-bit .wav.": {"ru": "Нужен .ogg или .wav PCM 16 бит.", "de": "Nimm .ogg oder PCM-16-Bit-.wav.", "es": "Usa .ogg o .wav PCM de 16 bits."},
 	"A friend's boombox: getting the track...": {"ru": "Бумбокс напарника: получаем трек...", "de": "Boombox des Partners: Track wird geladen...", "es": "Radiocasete del compañero: recibiendo la pista..."},
 }
 

@@ -58,7 +58,7 @@ var look := {"nick": "", "race": "human", "skin": 0, "apron": 0, "hat": "", "fac
 var tut_seen := false  # обучение уже проходили: новые карьеры начинаются сразу со смены 1
 var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
 var last_slot := 1  # слот сохранения, с которым играли последним (Game.slot)
-const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60}
+const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60, "monocle": 200, "mustache": 80}
 var owned := ["human", "postal", "beanie", "glasses"]  # после смены языка снова открыть настройки
 
 

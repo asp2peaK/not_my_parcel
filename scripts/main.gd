@@ -5975,9 +5975,9 @@ func _shotfix() -> void:
 		yield(get_tree().create_timer(0.4), "timeout")
 		_save(dir + "/fix_editor.png")
 		var k := 0
-		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "mustache"},
+		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "sunglasses"},
 				{"race": "orc", "hat": "wizard", "face": "sunglasses"}, {"race": "orc", "hat": "viking", "face": "bowtie"},
-				{"race": "human", "hat": "mouse_ears", "face": "mustache"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
+				{"race": "human", "hat": "mouse_ears", "face": "sunglasses"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
 			for key in lk:
 				mirror.edit[key] = lk[key]
 			mirror.view_i = k % 3
@@ -6436,13 +6436,13 @@ func _fittest() -> void:
 		Settings.owned.append(r)
 	mirror.open()
 	var k := 0
-	var looks := [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "glasses"], ["cowboy", "bowtie"]]
+	var looks := [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "hearts"], ["crown", "glasses"], ["cowboy", "bowtie"]]
 	if "--new24" in OS.get_cmdline_args():
 		# v0.24: новые шапки и очки, все расы и все ракурсы (3 ракурса подряд на каждую пару)
-		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "monocle"], ["beret", "glasses3d"], ["straw", "monocle"], ["mushroom", "hearts"]]
+		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "sunglasses"], ["beret", "glasses3d"], ["straw", "glasses"], ["mushroom", "hearts"]]
 	if "--girls" in OS.get_cmdline_args():
 		# v0.25: девушки во всех ракурсах со старыми и новыми вещами
-		looks = [["", ""], ["postal", "glasses"], ["crown", "sunglasses"], ["cowboy", "bowtie"], ["tophat", "hearts"], ["beanie", "mustache"]]
+		looks = [["", ""], ["postal", "glasses"], ["crown", "sunglasses"], ["cowboy", "bowtie"], ["tophat", "hearts"], ["beanie", "stars"]]
 		mirror.edit["gender"] = "f"
 	for lk in looks:
 		for r in ["human", "goblin", "orc"]:
@@ -7495,11 +7495,37 @@ func _boomboxtest() -> void:
 	if bb == null:
 		get_tree().quit()
 		return
+	if bb.prop == null:
+		bb._on_level(self)  # запуск сразу с main.tscn: мод стартовал позже сигнала
 	print("BB tracks=", bb.tracks.size(), " prop=", bb.prop != null)
-	_aim_at(bb.prop.global_transform.origin, Vector3(bb.prop.global_transform.origin.x + 1.0, 0.0, -1.7))
-	bb._press(null)
+	var o: Vector3 = bb.prop.global_transform.origin
+	print("BB at ", o, " root ", bb.prop.get_parent().global_transform.origin)
+	for fr in [Vector3(o.x + 1.0, 0.0, -1.7), Vector3(o.x, 0.0, o.z - 1.2), Vector3(o.x, 0.0, o.z + 1.2), Vector3(o.x + 1.5, 0.0, o.z)]:
+		_aim_at(o, fr)
+		yield(get_tree(), "physics_frame")
+		yield(get_tree(), "physics_frame")
+		var th = player.looked_thing()
+		var hit = player.ray.get_collider() if player.ray.is_colliding() else null
+		print("BB from ", fr, " look=", th.get_meta("look") if th else "-", " hit=", hit, " ", hit.get_parent().name if hit else "", " pt=", player.ray.get_collision_point() if hit else Vector3())
+	_aim_at(o, Vector3(o.x + 1.0, 0.0, -1.7))
+	yield(get_tree(), "physics_frame")
+	yield(get_tree(), "physics_frame")
+	print("BB phase=", Game.phase, " ui_block=", ui_block, " mouse=", Input.get_mouse_mode())
+	var ev := InputEventKey.new()
+	ev.physical_scancode = int(Settings.keys["interact"])
+	ev.scancode = ev.physical_scancode
+	ev.pressed = true
+	get_tree().input_event(ev)
+	yield(get_tree(), "idle_frame")
+	var ev2 := ev.duplicate()
+	ev2.pressed = false
+	get_tree().input_event(ev2)
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("BB after E key: cur=", bb.cur_name)
+	if bb.cur_name == "":
+		player.press_thing()
 	yield(get_tree().create_timer(1.0), "timeout")
-	print("BB playing=", bb.player.playing, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
+	print("BB playing=", bb.player.playing, " pos=", bb.player.get_playback_position(), " bus=", bb.player.bus, " vol=", bb.player.volume_db, " stream=", bb.player.stream, " len=", bb.player.stream.get_length() if bb.player.stream else -1.0, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
 	_save(dir + "/boombox_on.png")
 	bb._press(null)
 	yield(get_tree().create_timer(0.3), "timeout")
