@@ -11,7 +11,7 @@ FONT = os.path.join(ROOT, "fonts", "DejaVuSans-Bold.ttf")
 
 
 def load_rgba(n):
-    im = Image.open(os.path.join(SRC, "sheet%02d.png" % n)).convert("RGBA")
+    im = Image.open(os.path.join(SRC, "sheet%s.png" % (n if isinstance(n, str) else "%02d" % n))).convert("RGBA")
     a = np.array(im)
     r, g, b = a[..., 0].astype(int), a[..., 1].astype(int), a[..., 2].astype(int)
     bg = (np.minimum(r, b) - g > 70) & (r > 140) & (b > 140)
@@ -61,6 +61,8 @@ def find_items(a, rows, cols):
     # убираем мелкий мусор: строки/столбцы с очень малым числом пикселей
     items = []
     rsegs = runs(fg.sum(axis=1) > 2, rows, 10) if rows > 1 else [[0, fg.shape[0] - 1]]
+    if rows > 1 and len(rsegs) < rows:  # ряды касаются друг друга (длинные платья, хвосты)
+        rsegs = valley_cuts(fg.T, rows)
     for ry in rsegs:
         band = fg[ry[0]:ry[1] + 1]
         csegs = runs(band.sum(axis=0) > 2, cols, 10)
@@ -193,7 +195,7 @@ def main():
         heights[kind] = char_frames(sheet, kind, h)
     # Позы новых клиентов (листы 13-16), если уже есть; иначе одиночные спрайты из листа 6
     new4 = [(13, "vampire", 94), (14, "dragon", 82), (15, "ghost", 92), (16, "dwarf", 86)]
-    if all(os.path.exists(os.path.join(SRC, "sheet%02d.png" % n)) for n, _, _ in new4):
+    if all(os.path.exists(os.path.join(SRC, "sheet%s.png" % (n if isinstance(n, str) else "%02d" % n))) for n, _, _ in new4):
         for sheet, kind, h in new4:
             heights[kind] = char_frames(sheet, kind, h)
     else:

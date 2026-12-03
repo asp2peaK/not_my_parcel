@@ -18,6 +18,8 @@ H = {"farmer": 96, "granny": 76, "bard": 94, "miller": 100, "shepherd": 88, "fro
      "wizard": 104, "guard": 100, "yeti": 124, "snowman": 90, "icewitch": 100, "polarbear": 112,
      "berserker": 116, "cultist": 98, "imp": 70, "darkknight": 120, "gargoyle": 88, "puppet": 92,
      "minion_a": 80, "minion_b": 82}
+# второй вариант листа: из него берётся только этот клиент (93: некромант лучше вышел на другой попытке)
+ALT = {"necro": "93b"}
 NAMES = ["idle", "walk", "walk2", "happy", "angry", "back", "back_walk", "back_walk2"]
 
 
@@ -25,9 +27,13 @@ def main():
     for n, kinds in sorted(SHEETS.items()):
         if not os.path.exists(os.path.join(SRC, "sheet%d.png" % n)):
             continue
-        a = clean_specks(load_rgba(n))
-        it = find_items(a, 4, 4)
+        a0 = clean_specks(load_rgba(n))
+        it0 = find_items(a0, 4, 4)
         for ki, kind in enumerate(kinds):
+            a, it = a0, it0
+            if kind in ALT and os.path.exists(os.path.join(SRC, "sheet%s.png" % ALT[kind])):
+                a = clean_specks(load_rgba(ALT[kind]))
+                it = find_items(a, 4, 4)
             boxes = it[ki * 8:ki * 8 + 8]
             scale = H[kind] / float(boxes[0][3] - boxes[0][1])
             fr = frames_on_canvas([crop_scaled(a, b, scale) for b in boxes])
