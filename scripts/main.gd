@@ -2457,8 +2457,6 @@ func _end_shift() -> void:
 				"", tr("Карьера пройдена! Можно работать дальше в бесконечном режиме."), "",
 				tr("Спасибо за игру!") + "  2peaK's Studio", tr("Тестировщик: Мага")]
 		Game.save_game()
-	if Game.mode == "career" and Game.day == 1 and not Net.active:
-		txt += "\n\n" + tr("ОБУЧЕНИЕ: смена окончена! Жми «Закрыть пункт» — деньги уйдут в кассу, и наступит утро смены 2.")
 	var shame: String = fun.board_text()
 	if shame != "":
 		side.append(shame)
@@ -3644,6 +3642,9 @@ func _close_laptop() -> void:
 func _end_tutorial() -> void:
 	money = 0
 	Game.tutorial_done = true
+	if not Settings.tut_seen:
+		Settings.tut_seen = true
+		Settings.save_cfg()
 	Game.rep = 50
 	Game.tokens = 0
 	tut_step = -1
@@ -4749,7 +4750,7 @@ func _build_cage() -> void:
 	cage_area.translation = Vector3(0, 0.5, 0)
 	cg.add_child(cage_area)
 	# переставить: за верхний край стенок (внутрь клетки кладутся коробки)
-	var hb := _clickable(cg, Vector3(S / 2 + 0.02, 0.03, S / 2 + 0.02), tr("[ЛКМ/E] Клетка: переставить (пока пункт закрыт)"), "_pick_decor")
+	var hb := _clickable(cg, Vector3(S / 2 + 0.02, 0.03, S / 2 + 0.02), tr("Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)"), "_pick_decor")
 	hb.translation = Vector3(0, H + 0.01, 0)
 	# сверху ничего нет: коробки свободно кладутся и достаются
 
@@ -6017,7 +6018,7 @@ func _announce_new() -> void:
 	if Game.mode != "career":
 		return
 	var names := []
-	for it in [["new_cage", cage_root, tr("клетка для живых посылок и мимиков")], ["new_safe", safe_root, tr("сейф для ценных посылок")]]:
+	for it in [["new_cage", cage_root, tr("клетка: клади в неё живые, проклятые посылки и мимиков, там они успокаиваются и не бузят")], ["new_safe", safe_root, tr("сейф для ценных посылок")]]:
 		var root = it[1]
 		if root == null or not is_instance_valid(root) or it[0] in Game.seen_kinds:
 			continue
@@ -6032,6 +6033,7 @@ func _announce_new() -> void:
 		m.render_priority = 10
 		m.modulate = Color(0.45, 1.0, 0.5)
 		add_child(m)
+		m.set_meta("root", root)  # стрелка ходит за предметом, пропадает, когда его взяли
 		m.set_meta("base", root.global_transform.origin + Vector3(0, 1.3, 0))
 		m.translation = m.get_meta("base")
 		new_marks.append(m)
@@ -6045,10 +6047,14 @@ func _update_new_marks() -> void:
 		if not is_instance_valid(m):
 			new_marks.erase(m)
 			continue
+		var r = m.get_meta("root")
+		var gone: bool = r == null or not is_instance_valid(r) or r == carrying
+		if not gone:
+			m.set_meta("base", r.global_transform.origin + Vector3(0, 1.3, 0))
 		var b: Vector3 = m.get_meta("base")
 		m.translation = b + Vector3(0, abs(sin(OS.get_ticks_msec() / 250.0)) * 0.12, 0)
 		var pp: Vector3 = player.global_transform.origin
-		if is_open or Vector2(pp.x - b.x, pp.z - b.z).length() < 1.4:
+		if gone or is_open or Vector2(pp.x - b.x, pp.z - b.z).length() < 1.6:
 			m.queue_free()
 			new_marks.erase(m)
 
@@ -7490,7 +7496,7 @@ func _boomboxtest() -> void:
 		get_tree().quit()
 		return
 	print("BB tracks=", bb.tracks.size(), " prop=", bb.prop != null)
-	_aim_at(bb.prop.global_transform.origin, bb.prop.global_transform.origin + Vector3(0, 1.4, 1.6))
+	_aim_at(bb.prop.global_transform.origin, Vector3(bb.prop.global_transform.origin.x + 1.0, 0.0, -1.7))
 	bb._press(null)
 	yield(get_tree().create_timer(1.0), "timeout")
 	print("BB playing=", bb.player.playing, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))

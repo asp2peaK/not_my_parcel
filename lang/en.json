@@ -1070,5 +1070,16 @@
  "Грибник дремлет в очереди: ждёт дольше всех на болоте.": "The mushroom folk dozes in line: the most patient in the swamp.",
  "Принцесса капризная: терпения совсем мало!": "The princess is spoiled: very little patience!",
  "Снеговик тает: обслужи его побыстрее!": "The snowman is melting: serve him quickly!",
- "Берсерк вспыльчивый: долго ждать не станет.": "The berserker is hot-tempered: he won't wait long."
+ "Берсерк вспыльчивый: долго ждать не станет.": "The berserker is hot-tempered: he won't wait long.",
+ "Пройти обучение ещё раз. Карьера в слоте не трогается.": "Play the tutorial again. The career in this slot is not touched.",
+ "Карьера с обучения (советуем)": "Career with tutorial (recommended)",
+ "Обычная карьера (без обучения)": "Normal career (no tutorial)",
+ "Сразу смена 1.": "Starts right at shift 1.",
+ "Сейв изменён — достижения выключены": "Save edited — achievements off",
+ "Модов пока нет. Положи мод в папку модов (кнопка ниже). Как их делать, написано в MODDING.md.": "No mods yet. Put a mod into the mods folder (button below). MODDING.md explains how to make them.",
+ "клетка: клади в неё живые, проклятые посылки и мимиков, там они успокаиваются и не бузят": "cage: put living and cursed parcels and mimics in it, they calm down there",
+ "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Cage: living and cursed parcels and mimics calm down inside.  [LMB/E] move (while closed)",
+ "МЕНЮ ОТЛАДКИ (F3)": "DEBUG MENU (F3)",
+ "Точно?": "Sure?",
+ "Удалить": "Delete"
 }

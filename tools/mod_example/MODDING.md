@@ -1,9 +1,8 @@
 # Modding NOT MY PARCEL!
 
-Mods live in a `mods` folder. The game looks in two places:
-
-1. `mods/` next to `NotMyParcel.exe` (for Steam: right-click the game, Manage, Browse local files).
-2. The user folder: main menu, **Mods**, **Open mods folder** (`%APPDATA%/punkt_vydachi/mods` on Windows).
+Mods live in the user folder: main menu, **Mods**, **Open mods folder** (`%APPDATA%/punkt_vydachi/mods` on Windows).
+The mods that come with the game (`mods/` next to `NotMyParcel.exe`) are copied there on the first start.
+Turn mods on and off in the **Mods** window, then press **Restart game**.
 
 Mods load in alphabetical order; a later mod wins. Start the game with `--nomods` to turn all mods off.
 The **Mods** button in the main menu lists what loaded and shows errors.

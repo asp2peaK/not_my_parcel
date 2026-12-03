@@ -1,6 +1,6 @@
 extends Node
-# Моды. Ищем в двух местах:
-#   <папка с игрой>/mods/   и   user://mods/   (%APPDATA%/Godot/app_userdata/<игра>/mods)
+# Моды. Ищем только в user://mods/ (%APPDATA%/<игра>/mods, кнопка «Открыть папку модов»).
+# Моды из комплекта (<папка с игрой>/mods/) при первом запуске копируются туда.
 # Что умеет мод (см. MODDING.md):
 #   *.pck / *.zip рядом — заменяет любые ресурсы игры (собирается в Godot 3.6 как обычный экспорт)
 #   папка с mod.json — {"name", "author", "version", "description", "languages": {"pl": "Polski"}}
@@ -38,7 +38,7 @@ var restart_needed := false
 var _cfg := ConfigFile.new()
 # скрипты, которые только украшают (бумбокс из комплекта): достижения не выключают.
 # Сверяем по контрольной сумме: правленый скрипт уже считается «меняющим игру»
-const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf"]
+const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f891425cb31bf", "ac24f879ab4512e0796d464acb7d7c53894757df716750f124c25f9aa43b9d02"]
 
 
 func _enter_tree() -> void:
@@ -46,6 +46,7 @@ func _enter_tree() -> void:
 		var st = _cfg.get_value("mods", "states", {})
 		states = st if typeof(st) == TYPE_DICTIONARY else {}
 		all_on = bool(_cfg.get_value("mods", "all_on", true))
+	_install_bundled()
 	if "--nomods" in OS.get_cmdline_args() or not all_on:
 		disabled = true
 		# список всё равно собираем, чтобы в меню можно было включить обратно
@@ -62,10 +63,7 @@ func _enter_tree() -> void:
 
 
 func dirs() -> Array:
-	var out := []
-	if not OS.has_feature("editor"):
-		out.append(OS.get_executable_path().get_base_dir().plus_file("mods"))
-	out.append(ProjectSettings.globalize_path("user://mods"))
+	var out := [user_dir()]
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--mods="):
 			out.append(a.substr(7))
@@ -76,6 +74,62 @@ func user_dir() -> String:
 	var d := Directory.new()
 	d.make_dir_recursive("user://mods")
 	return ProjectSettings.globalize_path("user://mods")
+
+
+# моды из комплекта игры (<папка с игрой>/mods) переезжают в user://mods.
+# Новый мод копируется целиком; у уже скопированного обновляются только main.gd и mod.json
+# (музыка и свои файлы игрока не трогаются). Удалённый игроком мод не возвращается.
+func _install_bundled() -> void:
+	if OS.has_feature("editor"):
+		return
+	var src := OS.get_executable_path().get_base_dir().plus_file("mods")
+	var d := Directory.new()
+	if d.open(src) != OK:
+		return
+	var done = _cfg.get_value("mods", "installed", [])
+	if typeof(done) != TYPE_ARRAY:
+		done = []
+	var dst := user_dir()
+	d.list_dir_begin(true, true)
+	var n := d.get_next()
+	var changed := false
+	while n != "":
+		var sp := src.plus_file(n)
+		var dp := dst.plus_file(n)
+		if d.current_is_dir():
+			if not n in done:
+				_copy_tree(sp, dp)
+				done.append(n)
+				changed = true
+			elif Directory.new().dir_exists(dp):
+				for f in ["main.gd", "mod.json"]:
+					if File.new().file_exists(sp.plus_file(f)):
+						Directory.new().copy(sp.plus_file(f), dp.plus_file(f))
+		elif n.get_extension().to_lower() in ["md", "txt", "pck", "zip"] and not n in done:
+			Directory.new().copy(sp, dp)
+			done.append(n)
+			changed = true
+		n = d.get_next()
+	d.list_dir_end()
+	if changed:
+		_cfg.set_value("mods", "installed", done)
+		_cfg.save(CFG)
+
+
+func _copy_tree(src: String, dst: String) -> void:
+	var d := Directory.new()
+	d.make_dir_recursive(dst)
+	if d.open(src) != OK:
+		return
+	d.list_dir_begin(true, true)
+	var n := d.get_next()
+	while n != "":
+		if d.current_is_dir():
+			_copy_tree(src.plus_file(n), dst.plus_file(n))
+		elif not File.new().file_exists(dst.plus_file(n)):
+			d.copy(src.plus_file(n), dst.plus_file(n))
+		n = d.get_next()
+	d.list_dir_end()
 
 
 func _scan(dir: String, list_only := false) -> void:
@@ -97,7 +151,7 @@ func _scan(dir: String, list_only := false) -> void:
 		elif nm.get_extension().to_lower() in ["pck", "zip"]:
 			if list_only or not is_on(nm, true):
 				mods.append({"name": nm.get_basename(), "author": "", "version": "",
-					"description": "", "path": p, "kind": "pck", "id": nm, "off": true})
+					"description": "", "path": p, "kind": "pck", "id": nm, "off": true, "def_on": true})
 			elif ProjectSettings.load_resource_pack(p, true):
 				mods.append({"name": nm.get_basename(), "author": "", "version": "",
 					"description": "", "path": p, "kind": "pck", "id": nm})
@@ -125,7 +179,7 @@ func _load_folder(p: String, nm: String, list_only := false) -> void:
 		info = {}
 	var m := {"name": str(info.get("name", nm)), "author": str(info.get("author", "")),
 		"version": str(info.get("version", "")), "description": str(info.get("description", "")),
-		"path": p, "kind": "folder", "id": nm}
+		"path": p, "kind": "folder", "id": nm, "def_on": not bool(info.get("disabled", false))}
 	var sets = info.get("settings", [])
 	if typeof(sets) == TYPE_ARRAY:
 		m["settings"] = sets
@@ -187,16 +241,33 @@ func is_on(id: String, default_on: bool) -> bool:
 	return bool(states.get(id, default_on))
 
 
+# что игрок выбрал для мода (применится после перезапуска)
+func wanted(m: Dictionary) -> bool:
+	return is_on(str(m.get("id", m.name)), bool(m.get("def_on", true)))
+
+
 func set_on(id: String, on: bool) -> void:
 	states[id] = on
-	restart_needed = true
+	restart_needed = _differs()
 	_save_cfg()
 
 
 func set_all_on(on: bool) -> void:
 	all_on = on
-	restart_needed = true
+	restart_needed = _differs()
 	_save_cfg()
+
+
+# выбор игрока отличается от того, что сейчас загружено
+func _differs() -> bool:
+	if all_on == disabled:
+		return true
+	if disabled:
+		return false
+	for m in mods:
+		if wanted(m) == bool(m.get("off", false)):
+			return true
+	return false
 
 
 func _save_cfg() -> void:

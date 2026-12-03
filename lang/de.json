@@ -1070,5 +1070,16 @@
  "Грибник дремлет в очереди: ждёт дольше всех на болоте.": "Der Pilzling döst in der Schlange: der Geduldigste im Sumpf.",
  "Принцесса капризная: терпения совсем мало!": "Die Prinzessin ist verwöhnt: kaum Geduld!",
  "Снеговик тает: обслужи его побыстрее!": "Der Schneemann schmilzt: bedien ihn schnell!",
- "Берсерк вспыльчивый: долго ждать не станет.": "Der Berserker ist hitzköpfig: er wartet nicht lange."
+ "Берсерк вспыльчивый: долго ждать не станет.": "Der Berserker ist hitzköpfig: er wartet nicht lange.",
+ "Пройти обучение ещё раз. Карьера в слоте не трогается.": "Tutorial noch einmal spielen. Die Karriere in diesem Slot bleibt.",
+ "Карьера с обучения (советуем)": "Karriere mit Tutorial (empfohlen)",
+ "Обычная карьера (без обучения)": "Normale Karriere (ohne Tutorial)",
+ "Сразу смена 1.": "Beginnt direkt mit Schicht 1.",
+ "Сейв изменён — достижения выключены": "Spielstand geändert — Erfolge aus",
+ "Модов пока нет. Положи мод в папку модов (кнопка ниже). Как их делать, написано в MODDING.md.": "Noch keine Mods. Leg einen Mod in den Mod-Ordner (Knopf unten). Wie man sie baut, steht in MODDING.md.",
+ "клетка: клади в неё живые, проклятые посылки и мимиков, там они успокаиваются и не бузят": "Käfig: leg lebende und verfluchte Pakete und Mimics hinein, dort beruhigen sie sich",
+ "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Käfig: lebende und verfluchte Pakete und Mimics beruhigen sich darin.  [LMT/E] umstellen (solange geschlossen)",
+ "МЕНЮ ОТЛАДКИ (F3)": "DEBUG-MENÜ (F3)",
+ "Точно?": "Sicher?",
+ "Удалить": "Löschen"
 }

@@ -1070,5 +1070,16 @@
  "Грибник дремлет в очереди: ждёт дольше всех на болоте.": "El setero dormita en la cola: el más paciente del pantano.",
  "Принцесса капризная: терпения совсем мало!": "La princesa es caprichosa: ¡muy poca paciencia!",
  "Снеговик тает: обслужи его побыстрее!": "El muñeco de nieve se derrite: ¡atiéndelo rápido!",
- "Берсерк вспыльчивый: долго ждать не станет.": "El berserker es impulsivo: no esperará mucho."
+ "Берсерк вспыльчивый: долго ждать не станет.": "El berserker es impulsivo: no esperará mucho.",
+ "Пройти обучение ещё раз. Карьера в слоте не трогается.": "Jugar el tutorial otra vez. La carrera de esta ranura no se toca.",
+ "Карьера с обучения (советуем)": "Carrera con tutorial (recomendado)",
+ "Обычная карьера (без обучения)": "Carrera normal (sin tutorial)",
+ "Сразу смена 1.": "Empieza directamente en el turno 1.",
+ "Сейв изменён — достижения выключены": "Partida editada — logros desactivados",
+ "Модов пока нет. Положи мод в папку модов (кнопка ниже). Как их делать, написано в MODDING.md.": "Aún no hay mods. Pon un mod en la carpeta de mods (botón de abajo). MODDING.md explica cómo hacerlos.",
+ "клетка: клади в неё живые, проклятые посылки и мимиков, там они успокаиваются и не бузят": "jaula: mete ahí los paquetes vivos, malditos y los mímicos, allí se calman",
+ "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Jaula: los paquetes vivos, malditos y mímicos se calman dentro.  [Clic/E] mover (con el local cerrado)",
+ "МЕНЮ ОТЛАДКИ (F3)": "MENÚ DE DEPURACIÓN (F3)",
+ "Точно?": "¿Seguro?",
+ "Удалить": "Borrar"
 }

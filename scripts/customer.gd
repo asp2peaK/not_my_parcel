@@ -40,6 +40,7 @@ var base_y := 1.0
 var _mood := ""
 var _mood_timer := 0.0
 const PIXEL := 0.02
+const KIND_SIZE := {"orc": 0.88, "berserker": 0.92}  # орк был выше двери
 
 
 func setup(p_kind: String, p_frames: Dictionary, p_order: String, p_line: String, p_patience: float) -> void:
@@ -52,8 +53,8 @@ func setup(p_kind: String, p_frames: Dictionary, p_order: String, p_line: String
 	frames = p_frames
 	sprite = Sprite3D.new()
 	sprite.texture = frames["idle"]
-	sprite.pixel_size = PIXEL
-	base_y = frames["idle"].get_height() * PIXEL / 2.0
+	sprite.pixel_size = PIXEL * float(KIND_SIZE.get(kind, 1.0))
+	base_y = frames["idle"].get_height() * sprite.pixel_size / 2.0
 	sprite.billboard = SpatialMaterial.BILLBOARD_FIXED_Y
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.shaded = false

@@ -146,10 +146,10 @@ func _ready() -> void:
 	add_child(nb)
 	var mb := Button.new()
 	mb.text = tr("Моды") + (" (%d)" % Mods.active().size() if Mods.active().size() > 0 else "")
-	if Mods.affects_play():
-		# плашка: с модами, меняющими игру, достижения не засчитываются
+	if Mods.affects_play() or Game.tampered:
+		# одна плашка: с модами, меняющими игру, или с изменённым сейвом достижения не засчитываются
 		var al := Label.new()
-		al.text = tr("Моды меняют игру — достижения выключены")
+		al.text = tr("Моды меняют игру — достижения выключены") if Mods.affects_play() else tr("Сейв изменён — достижения выключены")
 		var afs: DynamicFont = font_big.duplicate()
 		afs.size = 11
 		al.add_font_override("font", afs)
@@ -162,13 +162,6 @@ func _ready() -> void:
 	mb.rect_position = Vector2(8, 304)
 	mb.connect("pressed", self, "_mods")
 	add_child(mb)
-	if Mods.affects_play() or Game.tampered:
-		var al := Label.new()
-		al.text = tr("достижения выкл.")
-		al.add_font_override("font", font_big)
-		al.add_color_override("font_color", Color(1, 0.55, 0.4))
-		al.rect_position = Vector2(10, 288)
-		add_child(al)
 	Mods.call_deferred("on_menu", self)
 
 	var help := Label.new()
@@ -195,6 +188,13 @@ func _ready() -> void:
 		var img2 := get_viewport().get_texture().get_data()
 		img2.flip_y()
 		img2.save_png(OS.get_environment("SHOT_DIR") + "/settings.png")
+		var sp = get_child(get_child_count() - 1)
+		if sp.has_method("_open_keys"):
+			sp._open_keys()
+			yield(get_tree().create_timer(0.6), "timeout")
+			img2 = get_viewport().get_texture().get_data()
+			img2.flip_y()
+			img2.save_png(OS.get_environment("SHOT_DIR") + "/keys.png")
 		get_tree().quit()
 	if "--demoshot" in OS.get_cmdline_args():
 		yield(get_tree().create_timer(0.6), "timeout")
@@ -320,7 +320,7 @@ func _mods() -> void:
 	if "--nomods" in OS.get_cmdline_args():
 		info.append(tr("Моды выключены (--nomods)"))
 	elif Mods.mods.empty():
-		info.append(tr("Модов пока нет. Положи мод в папку mods рядом с игрой или в папку ниже. Как их делать, написано в MODDING.md."))
+		info.append(tr("Модов пока нет. Положи мод в папку модов (кнопка ниже). Как их делать, написано в MODDING.md."))
 	var allc := CheckBox.new()
 	allc.text = tr("Моды включены")
 	allc.pressed = Mods.all_on
@@ -339,7 +339,7 @@ func _mods() -> void:
 		if m.has("script") or m.get("has_script", false):
 			s += "  [" + tr("скрипт") + "]"
 		cb.text = s
-		cb.pressed = not m.get("off", false)
+		cb.pressed = Mods.wanted(m)
 		cb.disabled = not Mods.all_on
 		cb.add_font_override("font", plain)
 		cb.connect("toggled", self, "_mod_toggle", [m.get("id", m.name)])
@@ -562,9 +562,15 @@ func _new_game() -> void:
 	ng_info.add_font_override("font", fs)
 	v.add_child(ng_info)
 	_ng_pick_slot(ng_slot)
-	var tb := _button(v, tr("Обучение (смена 0, без сохранения)"), "_start_tutorial")
-	tb.hint_tooltip = tr("Новая карьера и так начинается с обучения. Здесь его можно пройти ещё раз.")
-	_button(v, tr("Обычная карьера"), "_start_normal")
+	var tb: Button
+	if _tut_seen():
+		tb = _button(v, tr("Обучение (смена 0, без сохранения)"), "_start_tutorial")
+		tb.hint_tooltip = tr("Пройти обучение ещё раз. Карьера в слоте не трогается.")
+	else:
+		tb = _button(v, tr("Карьера с обучения (советуем)"), "_start_with_tut")
+		tb.add_color_override("font_color", Color(0.55, 1, 0.5))
+	var nb := _button(v, tr("Обычная карьера (без обучения)"), "_start_normal")
+	nb.hint_tooltip = tr("Сразу смена 1.")
 	var hb := _button(v, tr("ХАРДКОР: 3 злых клиента за смену — уволен"), "_start_hardcore")
 	hb.add_color_override("font_color", Color(1, 0.45, 0.4))
 	var ch := _button(v, tr("Режим хаоса"), "_chaos")
@@ -596,12 +602,25 @@ func _close_newgame() -> void:
 		newgame_panel.queue_free()
 
 
+func _tut_seen() -> bool:
+	if Settings.tut_seen:
+		return true
+	for i in range(1, Game.SLOTS + 1):
+		if Game.has_save(i):
+			return true
+	return false
+
+
 func _start_normal() -> void:
 	_begin_new(false)
 
 
 func _start_hardcore() -> void:
 	_begin_new(true)
+
+
+func _start_with_tut() -> void:
+	_begin_new(false, true)
 
 
 func _start_tutorial() -> void:
@@ -613,12 +632,16 @@ func _start_tutorial() -> void:
 	get_tree().change_scene("res://main.tscn")
 
 
-func _begin_new(hc: bool) -> void:
+func _begin_new(hc: bool, with_tut := false) -> void:
 	var best := Game.hc_best
 	var cbest := Game.chaos_best
 	Game.set_slot(ng_slot)
 	Game.tut_replay = false
 	Game.new_game(hc)
+	if not with_tut:  # без обучения: сразу смена 1
+		Game.day = 1
+		Game.tutorial_done = true
+		Game.roll_event()
 	Game.hc_best = best
 	Game.chaos_best = cbest
 	Game.phase = "closed"
@@ -660,7 +683,7 @@ func _load_menu(arm := 0) -> void:
 		b.connect("pressed", self, "_load_slot", [i])
 		row.add_child(b)
 		var d := Button.new()
-		d.text = tr("Стереть?") if del_armed == i else " X "
+		d.text = tr("Точно?") if del_armed == i else tr("Удалить")
 		d.hint_tooltip = tr("Удалить сохранение (нажми дважды)")
 		d.add_font_override("font", font_big)
 		d.disabled = not Game.has_save(i)

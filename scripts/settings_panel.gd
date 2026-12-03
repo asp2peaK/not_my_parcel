@@ -331,23 +331,28 @@ func _open_keys() -> void:
 		keys_panel.queue_free()
 	keys_panel = PanelContainer.new()
 	keys_panel.pause_mode = Node.PAUSE_MODE_PROCESS
-	keys_panel.rect_position = Vector2(150, 14)
-	keys_panel.rect_min_size = Vector2(320, 250)
+	keys_panel.theme = load("res://scripts/ui_theme.gd").make()  # тот же пергамент, что и у настроек
+	keys_panel.rect_position = Vector2(30, 20)
+	keys_panel.rect_min_size = Vector2(580, 0)
 	get_parent().add_child(keys_panel)
 	var v := VBoxContainer.new()
 	keys_panel.add_child(v)
 	_title(v, tr("УПРАВЛЕНИЕ"))
 	_key_buttons = {}
+	var grid := GridContainer.new()  # две колонки: окно влезает в экран
+	grid.columns = 4
+	v.add_child(grid)
 	for a in Settings.DEFAULT_KEYS:
-		var row := HBoxContainer.new()
-		v.add_child(row)
+		var row := grid
 		var l := Label.new()
 		l.text = tr(Settings.KEY_NAMES[a])
-		l.rect_min_size = Vector2(170, 0)
+		l.rect_min_size = Vector2(150, 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap = true
 		l.add_font_override("font", font)
 		row.add_child(l)
 		var b := Button.new()
-		b.rect_min_size = Vector2(120, 0)
+		b.rect_min_size = Vector2(110, 0)
 		b.add_font_override("font", font)
 		b.text = Settings.bind_name(int(Settings.keys[a]))
 		b.connect("pressed", self, "_wait_key", [a])
@@ -356,11 +361,12 @@ func _open_keys() -> void:
 	var info := Label.new()
 	info.text = tr("Можно назначать клавиши и кнопки мыши. Геймпад: левый стик — ходить, правый — смотреть, RT — взять/бросить, LT/B — поставить, A — нажать, Start — пауза.")
 	info.autowrap = true
-	info.rect_min_size = Vector2(300, 0)
+	info.rect_min_size = Vector2(560, 0)
 	info.add_font_override("font", font)
-	info.modulate = Color(1, 1, 1, 0.7)
+	info.modulate = Color(1, 1, 1, 0.75)
 	v.add_child(info)
 	var row2 := HBoxContainer.new()
+	row2.alignment = BoxContainer.ALIGN_CENTER
 	v.add_child(row2)
 	var rs := Button.new()
 	rs.text = tr("Сбросить")

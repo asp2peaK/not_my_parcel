@@ -1,5 +1,5 @@
 extends CanvasLayer
-# Меню отладки для разработчиков (F10): деньги, жетоны, дни, все улучшения.
+# Меню отладки для разработчиков (F3 или F10): деньги, жетоны, дни, все улучшения.
 # Работает только в debug-сборке или при запуске с ключом --admin, в коопе только у хоста.
 # Кто им воспользовался, у того в этом сейве выключаются достижения и рекорды (как при правке сейва).
 
@@ -20,7 +20,7 @@ func setup(m) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.scancode == KEY_F10:
+	if event is InputEventKey and event.pressed and not event.echo and event.scancode in [KEY_F3, KEY_F10]:
 		toggle()
 		get_tree().set_input_as_handled()
 
@@ -71,7 +71,7 @@ func _build() -> void:
 	var v := VBoxContainer.new()
 	panel.add_child(v)
 	var t := Label.new()
-	t.text = tr("МЕНЮ ОТЛАДКИ (F10)")
+	t.text = tr("МЕНЮ ОТЛАДКИ (F3)")
 	t.align = Label.ALIGN_CENTER
 	t.add_font_override("font", main.font_big)
 	t.add_color_override("font_color", Color(1, 0.85, 0.35))

@@ -1,10 +1,12 @@
 extends Node
 # Boombox mod for NOT MY PARCEL!
-# A boombox stands in the pickup point. Press E (or LMB) on it: play / stop.
+# A boombox stands in the pickup point. Press E (or LMB) on it: play / stop. N: next track.
+# While the point is closed it can be moved like decor (grab its base).
 # Music: any .ogg / .mp3 / .wav in this mod's "music" folder, in alphabetical order.
 # Volume: slider in the Mods window. While it plays, the game's own music goes silent.
 # Co-op: everyone hears the same track; a friend without the file gets it from you.
 
+const DEF_POS := Vector3(-5.0, 0.98, -0.3)  # on the counter, left end
 const CHUNK := 32000  # bytes per network packet when sending a track to a friend
 
 var api
@@ -19,6 +21,7 @@ var tex_on: Texture
 var tex_off: Texture
 var _incoming := {}  # name -> {total, parts: {}}
 var _streams := {}  # name -> AudioStream (cache)
+var main_ref = null
 
 
 func _mod_ready(mods_api, mod_dir: String) -> void:
@@ -67,11 +70,13 @@ func _scan_tracks() -> void:
 func _on_level(main) -> void:
 	if tex_off == null:
 		return
-	var root: Spatial = main._movable("boombox", Vector3(2.6, 0.0, -1.9))
-	prop = main.prop("boombox_off", Vector3.ZERO, 0, 0.6)
+	main_ref = main
+	var root: Spatial = main._movable("boombox", DEF_POS)
+	prop = main.prop("boombox_off", Vector3.ZERO, PI, 0.6)  # facing into the room
+	prop.double_sided = true
 	main._adopt(root, prop)
 	prop.translation = Vector3(0, 0.3, 0)
-	api.clickable(prop, Vector3(0.3, 0.2, 0.14), tr_mod("[LMB/E] Boombox: play / stop"), self, "_press")
+	api.clickable(prop, Vector3(0.3, 0.2, 0.14), tr_mod("[LMB/E] Boombox: play / stop   [N] next track"), self, "_press")
 	main._move_handle(root, Vector3(0.2, 0.05, 0.12), 0.02)
 	root.set_meta("ext", Vector3(0.3, 0, 0.14))
 	_show_state()
@@ -82,6 +87,20 @@ func _on_level(main) -> void:
 
 func _on_menu(_menu) -> void:
 	prop = null
+	main_ref = null
+
+
+# N (the "shop" key): next track while the boombox plays
+func _unhandled_input(event: InputEvent) -> void:
+	if cur_name == "" or main_ref == null or not is_instance_valid(main_ref):
+		return
+	if main_ref.shift_over or not event.is_action_pressed("shop"):
+		return
+	get_tree().set_input_as_handled()
+	if tracks.size() < 2:
+		api.flash(tr_mod("Only one track in the music folder."), 1.5)
+		return
+	_next_track()
 
 
 func _press(_body) -> void:
@@ -278,6 +297,8 @@ remote func bb_chunk(n: String, k: int, total: int, part: PoolByteArray) -> void
 
 const TR := {
 	"[LMB/E] Boombox: play / stop": {"ru": "[ЛКМ/E] Бумбокс: включить / выключить", "de": "[LMT/E] Boombox: an / aus", "es": "[Clic/E] Radiocasete: encender / apagar"},
+	"[LMB/E] Boombox: play / stop   [N] next track": {"ru": "[ЛКМ/E] Бумбокс: вкл / выкл   [N] следующий трек", "de": "[LMT/E] Boombox: an / aus   [N] nächster Track", "es": "[Clic/E] Radiocasete: on / off   [N] siguiente pista"},
+	"Only one track in the music folder.": {"ru": "В папке music только один трек.", "de": "Nur ein Track im Ordner music.", "es": "Solo hay una pista en la carpeta music."},
 	"No music yet: put .ogg / .mp3 / .wav into the boombox mod's music folder.": {"ru": "Музыки нет: положи .ogg / .mp3 / .wav в папку music мода «Бумбокс».", "de": "Keine Musik: leg .ogg / .mp3 / .wav in den Ordner music des Boombox-Mods.", "es": "No hay música: pon .ogg / .mp3 / .wav en la carpeta music del mod."},
 	"A friend's boombox: getting the track...": {"ru": "Бумбокс напарника: получаем трек...", "de": "Boombox des Partners: Track wird geladen...", "es": "Radiocasete del compañero: recibiendo la pista..."},
 }

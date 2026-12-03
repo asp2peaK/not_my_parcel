@@ -55,6 +55,7 @@ var twitch := ""  # канал Twitch для голосования чата
 var reopen_settings := false
 # внешний вид игрока (зеркало) и купленные вещи — общие для всех режимов
 var look := {"nick": "", "race": "human", "skin": 0, "apron": 0, "hat": "", "face": ""}
+var tut_seen := false  # обучение уже проходили: новые карьеры начинаются сразу со смены 1
 var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
 var last_slot := 1  # слот сохранения, с которым играли последним (Game.slot)
 const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60}
@@ -343,6 +344,7 @@ func save_cfg() -> void:
 	c.set_value("player", "look", look)
 	c.set_value("player", "owned", owned)
 	c.set_value("player", "wallet", wallet)
+	c.set_value("player", "tut_seen", tut_seen)
 	c.save(PATH)
 
 
@@ -381,6 +383,7 @@ func load_cfg() -> void:
 		for key in lk:
 			look[key] = lk[key]
 	wallet = int(max(0, int(c.get_value("player", "wallet", 0))))
+	tut_seen = bool(c.get_value("player", "tut_seen", false))
 	var ow = c.get_value("player", "owned", [])
 	if typeof(ow) == TYPE_ARRAY:
 		for it in ow:
