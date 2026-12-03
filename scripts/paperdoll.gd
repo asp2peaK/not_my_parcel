@@ -110,6 +110,25 @@ static func meta() -> Dictionary:
 	return d if typeof(d) == TYPE_DICTIONARY else {}
 
 
+# тело: раса + пол. Женские кадры лежат как players/<раса>_f_..., пока их нет — показываем мужские.
+# Шапки и очки общие на расу (голова того же размера), поэтому подгонка остаётся по расе
+const GENDERS := ["m", "f"]
+const GENDER_NAMES := {"m": "Парень", "f": "Девушка"}
+
+
+static func body_key(l: Dictionary) -> String:
+	var r: String = l.get("race", "human")
+	if not r in RACES:
+		r = "human"
+	if l.get("gender", "m") == "f" and has_female(r):
+		return r + "_f"
+	return r
+
+
+static func has_female(r: String) -> bool:
+	return ResourceLoader.exists("res://assets/players/%s_f_0_front_idle.png" % r)
+
+
 static func available() -> bool:
 	return ResourceLoader.exists("res://assets/players/human_0_front_idle.png")
 
@@ -244,7 +263,7 @@ func _refresh(force: bool) -> void:
 	elif carrying:
 		pose = "carry"
 	elif press_t > 0.0:
-		pose = "press" if ResourceLoader.exists("res://assets/players/%s_0_%s_press.png" % [look.get("race", "human"), view]) else "carry"
+		pose = "press" if ResourceLoader.exists("res://assets/players/%s_0_%s_press.png" % [body_key(look), view]) else "carry"
 	elif walking:
 		pose = "walk" if int(_t * 5.0) % 2 == 0 else "walk2"
 	if not force and view == _view and pose == _pose and flip == _flip:
@@ -253,18 +272,19 @@ func _refresh(force: bool) -> void:
 	_pose = pose
 	_flip = flip
 	var race: String = look["race"]
+	var bk := body_key(look)
 	var key := "%s_%s" % [view, pose]
 	scale = Vector3.ONE
 	if down != "":
-		if _refresh_down(race):
+		if _refresh_down(bk):
 			return
 		key = "front_idle"
 		scale = Vector3(1.25, 0.35, 1.0)  # кадров «лёжа» ещё нет: просто сплющиваем
-	var bt := tex("res://assets/players/%s_%d_%s.png" % [race, int(look.get("skin", 0)), key])
+	var bt := tex("res://assets/players/%s_%d_%s.png" % [bk, int(look.get("skin", 0)), key])
 	if bt == null:
 		return
 	body.texture = bt
-	apron.texture = tex("res://assets/players/%s_%s_apron.png" % [race, key])
+	apron.texture = tex("res://assets/players/%s_%s_apron.png" % [bk, key])
 	apron.modulate = APRONS[int(look.get("apron", 0)) % APRONS.size()]
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
@@ -272,7 +292,7 @@ func _refresh(force: bool) -> void:
 	for s in [body, apron]:
 		s.flip_h = flip
 		s.offset = Vector2(-W / 2.0, 0)
-	var hi: Dictionary = M[race]["frames"].get(key, {"top": 2, "cx": W / 2.0})
+	var hi: Dictionary = M.get(bk, M[race])["frames"].get(key, {"top": 2, "cx": W / 2.0})
 	var sg := -1.0 if flip else 1.0
 	var cx: float = (hi["cx"] - W / 2.0) * sg
 	var top: float = hi["top"]
@@ -384,15 +404,16 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 	if not race in RACES:
 		race = "human"
 	var key := "%s_idle" % view
-	var bt := tex("res://assets/players/%s_%d_%s.png" % [race, int(l.get("skin", 0)), key])
+	var bk := body_key(l)
+	var bt := tex("res://assets/players/%s_%d_%s.png" % [bk, int(l.get("skin", 0)), key])
 	if bt == null:
 		return
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
 	var layers := [[bt, Vector2.ZERO, 1.0, Color(1, 1, 1)]]
-	var at := tex("res://assets/players/%s_%s_apron.png" % [race, key])
+	var at := tex("res://assets/players/%s_%s_apron.png" % [bk, key])
 	layers.append([at, Vector2.ZERO, 1.0, APRONS[int(l.get("apron", 0)) % APRONS.size()]])
-	var hi: Dictionary = M2[race]["frames"].get(key, {"top": 2, "cx": W / 2.0})
+	var hi: Dictionary = M2.get(bk, M2[race])["frames"].get(key, {"top": 2, "cx": W / 2.0})
 	var top: float = hi["top"]
 	var face_id: String = l.get("face", "")
 	if view == "back" or not face_id in FACES:

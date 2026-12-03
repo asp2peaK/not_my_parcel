@@ -934,5 +934,8 @@
  "Феска": "Fez",
  "Цилиндр": "Top hat",
  "Шляпка мухомора": "Toadstool cap",
- "Я в другой пункт пойду!": "I am going to another pickup point!"
+ "Я в другой пункт пойду!": "I am going to another pickup point!",
+ "Пол": "Gender",
+ "Парень": "Guy",
+ "Девушка": "Girl"
 }

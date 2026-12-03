@@ -198,6 +198,8 @@ func open() -> void:
 		edit["face"] = ""
 	if not edit.get("hat", "") in Doll.HATS:
 		edit["hat"] = ""
+	if not edit.get("gender", "m") in Doll.GENDERS:
+		edit["gender"] = "m"
 	if panel:
 		panel.queue_free()
 	panel = PanelContainer.new()
@@ -223,7 +225,7 @@ func open() -> void:
 	var left := VBoxContainer.new()
 	h.add_child(left)
 	preview = Control.new()
-	preview.rect_min_size = Vector2(160, 252)
+	preview.rect_min_size = Vector2(160, 236)
 	preview.rect_clip_content = true
 	left.add_child(preview)
 	var rot := Button.new()
@@ -232,6 +234,7 @@ func open() -> void:
 	rot.connect("pressed", self, "_rotate")
 	left.add_child(rot)
 	var r := VBoxContainer.new()
+	r.add_constant_override("separation", 1)  # строка «Пол» (v0.25): иначе с подгонкой окно не влезает
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(r)
 	var nr := HBoxContainer.new()
@@ -248,11 +251,11 @@ func open() -> void:
 	nick_edit.rect_min_size = Vector2(230, 0)
 	nick_edit.add_font_override("font", font)
 	nr.add_child(nick_edit)
-	for key in ["race", "skin", "apron", "hat", "face"]:
+	for key in ["race", "gender", "skin", "apron", "hat", "face"]:
 		var row := HBoxContainer.new()
 		r.add_child(row)
 		var l := Label.new()
-		l.text = tr({"race": "Раса", "skin": "Кожа", "apron": "Фартук", "hat": "Шапка", "face": "Лицо"}[key])
+		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "hat": "Шапка", "face": "Лицо"}[key])
 		l.rect_min_size = Vector2(78, 0)
 		l.add_font_override("font", font)
 		row.add_child(l)
@@ -394,6 +397,8 @@ func _list(key: String) -> Array:
 	match key:
 		"race":
 			return Doll.RACES
+		"gender":
+			return Doll.GENDERS
 		"skin":
 			return [0, 1, 2]
 		"apron":
@@ -431,6 +436,9 @@ func _price(id: String) -> int:
 
 func _refresh() -> void:
 	rows["race"].text = tr(Doll.RACE_NAMES[edit["race"]])
+	rows["gender"].text = tr(Doll.GENDER_NAMES[edit.get("gender", "m")])
+	if edit.get("gender", "m") == "f" and not Doll.has_female(edit["race"]):
+		rows["gender"].text += "*"  # кадров девушки этой расы ещё нет: пока показывается парень
 	rows["skin"].text = "%d / 3" % (int(edit["skin"]) + 1)
 	rows["apron"].text = "■■■"
 	rows["apron"].add_color_override("font_color", Doll.APRONS[int(edit["apron"])])
