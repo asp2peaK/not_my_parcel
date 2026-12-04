@@ -1081,5 +1081,15 @@
  "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Käfig: lebende und verfluchte Pakete und Mimics beruhigen sich darin.  [LMT/E] umstellen (solange geschlossen)",
  "МЕНЮ ОТЛАДКИ (F3)": "DEBUG-MENÜ (F3)",
  "Точно?": "Sicher?",
- "Удалить": "Löschen"
+ "Удалить": "Löschen",
+ "Узор": "Muster",
+ "Без узора": "Kein Muster",
+ "Клетка": "Karos",
+ "Полоски": "Streifen",
+ "Полоски вдоль": "Längsstreifen",
+ "Горошек": "Punkte",
+ "Звёздочки": "Sterne",
+ "Зигзаг": "Zickzack",
+ "Сердечки": "Herzen",
+ "примеряет у зеркала": "probiert am Spiegel an"
 }

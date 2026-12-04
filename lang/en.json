@@ -1081,5 +1081,15 @@
  "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Cage: living and cursed parcels and mimics calm down inside.  [LMB/E] move (while closed)",
  "МЕНЮ ОТЛАДКИ (F3)": "DEBUG MENU (F3)",
  "Точно?": "Sure?",
- "Удалить": "Delete"
+ "Удалить": "Delete",
+ "Узор": "Pattern",
+ "Без узора": "No pattern",
+ "Клетка": "Checks",
+ "Полоски": "Stripes",
+ "Полоски вдоль": "Vertical stripes",
+ "Горошек": "Polka dots",
+ "Звёздочки": "Stars",
+ "Зигзаг": "Zigzag",
+ "Сердечки": "Hearts",
+ "примеряет у зеркала": "trying on at the mirror"
 }

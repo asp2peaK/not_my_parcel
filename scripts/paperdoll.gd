@@ -8,6 +8,12 @@ const RACE_NAMES := {"human": "Человек", "goblin": "Гоблин", "orc":
 const RACE_PRICE := {"human": 0, "goblin": 300, "orc": 300}
 const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75, 0.3), Color(0.95, 0.75, 0.2),
 	Color(0.65, 0.35, 0.9), Color(1.0, 0.5, 0.75), Color(0.95, 0.55, 0.15), Color(0.25, 0.25, 0.3)]
+# узоры фартука (v0.28): рисуются кодом поверх формы фартука, вторым более тёмным тоном того же цвета
+const PATTERNS := ["", "check", "stripes", "vstripes", "dots", "stars", "zigzag", "hearts"]
+const PATTERN_NAMES := {"": "Без узора", "check": "Клетка", "stripes": "Полоски", "vstripes": "Полоски вдоль",
+	"dots": "Горошек", "stars": "Звёздочки", "zigzag": "Зигзаг", "hearts": "Сердечки"}
+const STAR := ["..#..", ".###.", "#####", ".#.#."]
+const HEART := [".#.#.", "#####", ".###.", "..#.."]
 # наушники и бандану убрали в v0.18: не садились на голову ни на одной расе
 const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears",
 	"tophat", "fez", "party", "beret", "straw", "mushroom"]
@@ -134,6 +140,58 @@ static func has_female(r: String) -> bool:
 
 static func available() -> bool:
 	return ResourceLoader.exists("res://assets/players/human_0_front_idle.png")
+
+
+static func apron_tex(path: String, pat: String) -> Texture:
+	var t := tex(path)
+	if t == null or pat == "" or not pat in PATTERNS:
+		return t
+	var key := "apron_pat:" + path + ":" + pat
+	if Engine.has_meta(key):
+		return Engine.get_meta(key)
+	var img: Image = t.get_data()
+	if img == null:
+		return t
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	img.lock()
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a < 0.1 or not _pat_on(pat, x, y):
+				continue
+			img.set_pixel(x, y, Color(c.r * 0.62, c.g * 0.62, c.b * 0.62, c.a))
+	img.unlock()
+	var it := ImageTexture.new()
+	it.create_from_image(img, 0)
+	Engine.set_meta(key, it)
+	return it
+
+
+static func _pat_on(pat: String, x: int, y: int) -> bool:
+	match pat:
+		"check":
+			return (int(x / 3) + int(y / 3)) % 2 == 0
+		"stripes":
+			return y % 4 < 2
+		"vstripes":
+			return x % 4 < 2
+		"dots":
+			return x % 5 < 2 and y % 5 < 2 and (int(y / 5) % 2 == 0) == (x % 10 < 5)
+		"stars", "hearts":
+			var m: Array = STAR if pat == "stars" else HEART
+			var cx := x % 9
+			var cy := y % 8
+			if int(y / 8) % 2 == 1:
+				cx = (x + 4) % 9
+			return cy < 4 and cx < 5 and m[cy][cx] == "#"
+		"zigzag":
+			var k := x % 6
+			var h := k if k < 3 else 5 - k
+			return (y + h) % 5 == 0
+	return false
 
 
 static func tex(path: String) -> Texture:
@@ -287,7 +345,7 @@ func _refresh(force: bool) -> void:
 	if bt == null:
 		return
 	body.texture = bt
-	apron.texture = tex("res://assets/players/%s_%s_apron.png" % [bk, key])
+	apron.texture = apron_tex("res://assets/players/%s_%s_apron.png" % [bk, key], str(look.get("apron_pat", "")))
 	apron.modulate = APRONS[int(look.get("apron", 0)) % APRONS.size()]
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
@@ -346,7 +404,7 @@ func _refresh_down(race: String) -> bool:
 	if bt == null:
 		return false
 	body.texture = bt
-	apron.texture = tex("res://assets/players/%s_%s_apron.png" % [race, key])
+	apron.texture = apron_tex("res://assets/players/%s_%s_apron.png" % [race, key], str(look.get("apron_pat", "")))
 	apron.modulate = APRONS[int(look.get("apron", 0)) % APRONS.size()]
 	var W: float = bt.get_width()
 	for s in [body, apron]:
@@ -414,7 +472,7 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
 	var layers := [[bt, Vector2.ZERO, 1.0, Color(1, 1, 1)]]
-	var at := tex("res://assets/players/%s_%s_apron.png" % [bk, key])
+	var at := apron_tex("res://assets/players/%s_%s_apron.png" % [bk, key], str(l.get("apron_pat", "")))
 	layers.append([at, Vector2.ZERO, 1.0, APRONS[int(l.get("apron", 0)) % APRONS.size()]])
 	var hi: Dictionary = M2.get(bk, M2[race])["frames"].get(key, {"top": 2, "cx": W / 2.0})
 	var top: float = hi["top"]

@@ -1081,5 +1081,15 @@
  "Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)": "Jaula: los paquetes vivos, malditos y mímicos se calman dentro.  [Clic/E] mover (con el local cerrado)",
  "МЕНЮ ОТЛАДКИ (F3)": "MENÚ DE DEPURACIÓN (F3)",
  "Точно?": "¿Seguro?",
- "Удалить": "Borrar"
+ "Удалить": "Borrar",
+ "Узор": "Estampado",
+ "Без узора": "Sin estampado",
+ "Клетка": "Cuadros",
+ "Полоски": "Rayas",
+ "Полоски вдоль": "Rayas verticales",
+ "Горошек": "Lunares",
+ "Звёздочки": "Estrellas",
+ "Зигзаг": "Zigzag",
+ "Сердечки": "Corazones",
+ "примеряет у зеркала": "se prueba ropa en el espejo"
 }

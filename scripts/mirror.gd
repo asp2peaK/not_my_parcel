@@ -252,11 +252,11 @@ func open() -> void:
 	nick_edit.rect_min_size = Vector2(230, 0)
 	nick_edit.add_font_override("font", font)
 	nr.add_child(nick_edit)
-	for key in ["race", "gender", "skin", "apron", "hat", "face"]:
+	for key in ["race", "gender", "skin", "apron", "apron_pat", "hat", "face"]:
 		var row := HBoxContainer.new()
 		r.add_child(row)
 		var l := Label.new()
-		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "hat": "Шапка", "face": "Лицо"}[key])
+		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "apron_pat": "Узор", "hat": "Шапка", "face": "Лицо"}[key])
 		l.rect_min_size = Vector2(78, 0)
 		l.add_font_override("font", font)
 		row.add_child(l)
@@ -411,6 +411,8 @@ func _list(key: String) -> Array:
 			return [0, 1, 2]
 		"apron":
 			return range(Doll.APRONS.size())
+		"apron_pat":
+			return Doll.PATTERNS
 		"hat":
 			return Doll.HATS
 		"face":
@@ -454,6 +456,7 @@ func _refresh() -> void:
 	rows["skin"].text = "%d / 3" % (int(edit["skin"]) + 1)
 	rows["apron"].text = "■■■"
 	rows["apron"].add_color_override("font_color", Doll.APRONS[int(edit["apron"])])
+	rows["apron_pat"].text = tr(Doll.PATTERN_NAMES.get(str(edit.get("apron_pat", "")), "Без узора"))
 	rows["hat"].text = tr(Doll.ITEM_NAMES[edit["hat"]])
 	rows["face"].text = tr(Doll.ITEM_NAMES[edit["face"]])
 	for key in ["race", "hat", "face"]:
