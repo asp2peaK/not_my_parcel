@@ -4,9 +4,9 @@ extends Reference
 
 const NEWS := [
 	["0.28.5", "Сейф снова переставляется",
-		"- Сейф опять можно взять и переставить, пока пункт закрыт: наведись на корпус (не на колёсики) и жми ЛКМ/E.",
+		"- Сейф опять можно взять и переставить, пока пункт закрыт: наведись на корпус (не на колёсики) и жми ЛКМ/E.\n- По умолчанию сейф стоит глубже у правой стены, под доской объявлений, и не перекрывает проход у стойки (если ты его уже переставлял, он останется на твоём месте).",
 		"The safe moves again",
-		"- You can pick up and move the safe again while closed: aim at the body (not the wheels) and press LMB/E."],
+		"- You can pick up and move the safe again while closed: aim at the body (not the wheels) and press LMB/E.\n- By default the safe now stands further back by the right wall, under the notice board, and doesn't block the way along the counter (if you already moved it, it stays where you put it)."],
 	["0.28.4", "Зеркало влезает в окно",
 		"- Окно зеркала само уменьшается, если не влезает в окно игры: кнопки «Купить», «Подгонка» и «Готово» всегда видно.",
 		"Mirror fits the window",

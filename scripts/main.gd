@@ -112,7 +112,7 @@ const COW_IDX := 32  # «живая» посылка, которая в кооп
 const PAY := {"chest": 12, "mimic": 8, "living": 6, "frozen": 10, "heavy": 5, "gift": 10, "cow": 25}
 const Career = preload("res://scripts/career.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
-const SAFE := Vector3(6.45, 0, -0.95)
+const SAFE := Vector3(6.45, 0, -3.45)  # у правой стены за ларём, проход у стойки свободен
 const CAGE := Vector3(-6.48, 0, -3.25)  # у левой стены между лентой портала и стеллажом
 
 var mats := {}
@@ -5399,6 +5399,14 @@ func _safetest() -> void:
 	# сейф: из закрытой фазы наводимся на бок и на дверцу, смотрим подсказку
 	yield(get_tree().create_timer(2.0), "timeout")
 	var sp: Vector3 = safe_root.global_transform.origin
+	if OS.get_environment("TOP") != "":
+		player.global_transform.origin = Vector3(3.6, 0.05, -1.2)
+		player.rotation.y = -PI / 2 + 0.35
+		player.cam.rotation.x = -0.25
+		yield(get_tree().create_timer(0.6), "timeout")
+		_save(OS.get_environment("SHOT_DIR") + "/safe_top.png")
+		get_tree().quit()
+		return
 	for off in [Vector3(1.2, 0, 0), Vector3(-1.2, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, -1.2)]:
 		player.global_transform.origin = sp + off + Vector3(0, 0.05, 0)
 		player.look_at(Vector3(sp.x, player.global_transform.origin.y, sp.z), Vector3.UP)
