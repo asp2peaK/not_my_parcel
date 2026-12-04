@@ -250,6 +250,7 @@
  "Эй! Король без очереди?!": "¡Eh! ¿¡El rey se cuela!?",
  "Посмотри на ЧЕК на стойке! Подделка (кривая печать или чужой номер)?\nЖми красную кнопку «ВОН!» у окна": "¡Mira el RECIBO en el mostrador! ¿Falso (sello torcido o número erróneo)?\nPulsa el botón rojo «¡FUERA!» junto a la ventanilla",
  "ЧЕК (%s): заказ %s. Печать на месте.": "RECIBO (%s): pedido %s. El sello está bien.",
+ "Клиент просит посылку %s": "El cliente pide el paquete %s",
  "ЧЕК (%s): заказ %s. Печать какая-то КРИВАЯ...": "RECIBO (%s): pedido %s. El sello parece algo TORCIDO...",
  "Код сейфа: %s": "Código de la caja fuerte: %s",
  "У этого окна никого нет.": "No hay nadie en esta ventanilla.",

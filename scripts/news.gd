@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.28.3", "Мошенники заметнее",
+		"- На чеке теперь видно и номер на чеке, и номер, который назвал клиент. Липовый номер сразу бросается в глаза, если они не совпадают.",
+		"Easier to spot scammers",
+		"- The receipt now shows both the number on it and the number the customer asked for. A fake number stands out when they don't match."],
 	["0.28.2", "Папка на английском",
 		"- Папка игры в AppData теперь называется NotMyParcel. Сохранения, настройки, моды и подгонка один раз переносятся из старой папки punkt_vydachi, её потом можно удалить.",
 		"English folder name",

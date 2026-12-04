@@ -250,6 +250,7 @@
  "Эй! Король без очереди?!": "He! Der König drängelt sich vor?!",
  "Посмотри на ЧЕК на стойке! Подделка (кривая печать или чужой номер)?\nЖми красную кнопку «ВОН!» у окна": "Sieh dir den BELEG auf der Theke an! Gefälscht (schiefer Stempel oder falsche Nummer)?\nDrück den roten «RAUS!»-Knopf am Fenster",
  "ЧЕК (%s): заказ %s. Печать на месте.": "BELEG (%s): Bestellung %s. Stempel ist in Ordnung.",
+ "Клиент просит посылку %s": "Der Kunde will Paket %s",
  "ЧЕК (%s): заказ %s. Печать какая-то КРИВАЯ...": "BELEG (%s): Bestellung %s. Der Stempel sieht irgendwie SCHIEF aus...",
  "Код сейфа: %s": "Tresorcode: %s",
  "У этого окна никого нет.": "An diesem Fenster ist niemand.",

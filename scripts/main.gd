@@ -1876,6 +1876,8 @@ func _make_receipt(c) -> void:
 	var t := tr("ЧЕК (%s): заказ %s. Печать на месте.") % [who, disp(c.receipt_code)]
 	if c.fake == "seal":
 		t = tr("ЧЕК (%s): заказ %s. Печать какая-то КРИВАЯ...") % [who, disp(c.receipt_code)]
+	# номер, который клиент назвал, рядом с номером на чеке: липовый номер видно сразу, если сравнить
+	t += "\n" + tr("Клиент просит посылку %s") % disp(c.order)
 	if c.safe_pin != "":
 		t += "  " + tr("Код сейфа: %s") % ("%s-%s-%s" % [c.safe_pin[0], c.safe_pin[1], c.safe_pin[2]])
 	body.set_meta("look", t)

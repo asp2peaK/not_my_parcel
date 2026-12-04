@@ -250,6 +250,7 @@
  "Эй! Король без очереди?!": "Hey! The king cuts in line?!",
  "Посмотри на ЧЕК на стойке! Подделка (кривая печать или чужой номер)?\nЖми красную кнопку «ВОН!» у окна": "Look at the RECEIPT on the counter! Fake (crooked stamp or wrong number)?\nPress the red «GET OUT!» button by the window",
  "ЧЕК (%s): заказ %s. Печать на месте.": "RECEIPT (%s): order %s. Stamp is fine.",
+ "Клиент просит посылку %s": "The customer asks for parcel %s",
  "ЧЕК (%s): заказ %s. Печать какая-то КРИВАЯ...": "RECEIPT (%s): order %s. The stamp looks kind of CROOKED...",
  "Код сейфа: %s": "Safe code: %s",
  "У этого окна никого нет.": "Nobody at this window.",
