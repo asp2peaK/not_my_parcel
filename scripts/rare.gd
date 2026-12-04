@@ -492,6 +492,8 @@ func _update_puddles(delta: float) -> void:
 			pl.drop_all()
 			pl.stun_t = 0.9
 			pl.down_dir = "back"
+			if main.get("fun"):
+				main.fun.send_fx()  # напарники видят, как ты шлёпнулся
 			main._flash(tr("Поскользнулся!") + (" " + tr("Коробки на полу.") if had else ""), 1.5)
 			return
 
