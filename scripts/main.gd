@@ -6328,11 +6328,12 @@ func _looktest() -> void:
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--race="):
 			race = a.substr(7)
-	for it in ["bag_hike", "bag_bunny", "pet_rat", "pet_dragon", "crown"]:
+	var back := OS.get_environment("BACK") if OS.get_environment("BACK") != "" else "bag_hike"
+	for it in ["bag_hike", "bag_bunny", "pet_rat", "pet_dragon", "crown", back]:
 		if not it in Settings.owned:
 			Settings.owned.append(it)
 	Settings.look = {"nick": "Test", "race": race.trim_suffix("_f"), "gender": "f" if race.ends_with("_f") else "m", "skin": 0,
-		"apron": 1, "apron_pat": OS.get_environment("PAT"), "hat": "crown", "face": "", "back": "bag_hike", "pet": "pet_rat"}
+		"apron": 1, "apron_pat": OS.get_environment("PAT"), "hat": "crown", "face": "", "back": back, "pet": "pet_rat"}
 	yield(get_tree().create_timer(1.5), "timeout")
 	var mp: Vector3 = mirror.global_transform.origin
 	player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + 1.4)

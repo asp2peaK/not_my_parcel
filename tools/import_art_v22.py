@@ -51,7 +51,7 @@ if os.path.exists(s):
 s = os.path.join(SRC, "s106.png")
 if os.path.exists(s):
     g = cells(s, 3, 4)
-    k = 40.0 / g[0][2].width  # крылья летучей мыши сзади ~40 px (чуть шире плеч)
+    k = 50.0 / g[0][2].width  # крылья летучей мыши сзади ~50 px (шире плеч)
     for i, id in enumerate(["wings_bat", "wings_fairy", "wings_dragon", "wings_angel"]):
         for v in range(3):
             save(shrink(g[i][v], k), "assets/acc/%s_%s.png" % (id, VIEWS[v]))
