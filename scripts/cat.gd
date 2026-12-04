@@ -35,9 +35,11 @@ func setup(p_main, p_spr: Sprite3D, p_hat: bool) -> void:
 
 
 func _frame(name: String) -> void:
-	# обычный кот: кадры из листа 64; кот в шляпе: только его картинка
+	# обычный кот: кадры из листа 64; кот в шляпе: лист 109 (cat_hat_*)
 	var path := "res://assets/props/cat_%s.png" % name
-	if not hat and name != "sleep" and ResourceLoader.exists(path):
+	if hat:
+		path = "res://assets/props/cat_hat_%s.png" % name  # 0.29: у кота в шляпе свои позы (лист 109)
+	if name != "sleep" and ResourceLoader.exists(path):
 		var t: Texture = load(path)
 		spr.texture = t
 		spr.pixel_size = base_px  # все кадры листа 64 в одном масштабе

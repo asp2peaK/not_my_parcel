@@ -12,6 +12,12 @@ const APRONS := [Color(0.2, 0.75, 0.95), Color(0.9, 0.25, 0.2), Color(0.25, 0.75
 const PATTERNS := ["", "check", "stripes", "vstripes", "dots", "stars", "zigzag", "hearts"]
 const PATTERN_NAMES := {"": "Без узора", "check": "Клетка", "stripes": "Полоски", "vstripes": "Полоски вдоль",
 	"dots": "Горошек", "stars": "Звёздочки", "zigzag": "Зигзаг", "hearts": "Сердечки"}
+# v0.29: цвет узора и крутые ткани фартука (лист 113) — покупаются за монеты
+const PAT_COLORS := ["", "pc_white", "pc_black", "pc_gold", "pc_red", "pc_blue", "pc_green", "pc_pink", "pc_purple"]
+const PAT_COLOR_RGB := {"pc_white": Color(0.96, 0.95, 0.9), "pc_black": Color(0.13, 0.11, 0.13), "pc_gold": Color(1.0, 0.8, 0.25),
+	"pc_red": Color(0.88, 0.16, 0.14), "pc_blue": Color(0.22, 0.42, 0.95), "pc_green": Color(0.22, 0.75, 0.3),
+	"pc_pink": Color(1.0, 0.55, 0.8), "pc_purple": Color(0.6, 0.3, 0.9)}
+const FABRICS := ["", "fab_gold", "fab_denim", "fab_leather", "fab_camo", "fab_galaxy", "fab_flame", "fab_dragon", "fab_velvet"]
 const STAR := ["..#..", ".###.", "#####", ".#.#."]
 const HEART := [".#.#.", "#####", ".###.", "..#.."]
 # наушники и бандану убрали в v0.18: не садились на голову ни на одной расе
@@ -33,6 +39,10 @@ const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", 
 	"glasses3d": "3D-очки",
 	"bag_mail": "Почтовый рюкзак", "bag_hike": "Походный рюкзак", "bag_bunny": "Рюкзак-зайка", "bag_crate": "Ящик за спиной",
 	"wings_bat": "Крылья летучей мыши", "wings_fairy": "Крылья феи", "wings_dragon": "Крылья дракона", "wings_angel": "Крылья ангела",
+	"pc_white": "Белый узор", "pc_black": "Чёрный узор", "pc_gold": "Золотой узор", "pc_red": "Красный узор",
+	"pc_blue": "Синий узор", "pc_green": "Зелёный узор", "pc_pink": "Розовый узор", "pc_purple": "Фиолетовый узор",
+	"fab_gold": "Золотая парча", "fab_denim": "Джинса", "fab_leather": "Кожа с заклёпками", "fab_camo": "Камуфляж",
+	"fab_galaxy": "Галактика", "fab_flame": "Пламя", "fab_dragon": "Драконья чешуя", "fab_velvet": "Королевский бархат",
 	"pet_rat": "Крыса-почтальон", "pet_crow": "Ворон", "pet_dragon": "Дракончик", "pet_slime": "Слайм"}
 const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller": 100, "flowers": 80,
 	"headphones": 120, "wizard": 160, "cowboy": 160, "viking": 200, "crown": 300, "mouse_ears": -1,
@@ -41,6 +51,9 @@ const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller"
 	"hearts": 120, "stars": 120, "monocle": 200, "glasses3d": 100,
 	"bag_mail": 0, "bag_hike": 150, "bag_bunny": 120, "bag_crate": 180,
 	"wings_bat": 250, "wings_fairy": 250, "wings_dragon": 300, "wings_angel": 300,
+	"pc_white": 60, "pc_black": 60, "pc_gold": 120, "pc_red": 60, "pc_blue": 60, "pc_green": 60, "pc_pink": 60, "pc_purple": 80,
+	"fab_gold": 450, "fab_denim": 250, "fab_leather": 300, "fab_camo": 250, "fab_galaxy": 400, "fab_flame": 350,
+	"fab_dragon": 400, "fab_velvet": 450,
 	"pet_rat": 200, "pet_crow": 220, "pet_dragon": 350, "pet_slime": 180}
 # посадка вещей: assets/acc/fit.json, ключ «раса/вид/вещь» → [dx, dy, масштаб] в пикселях кадра от центра головы (cx)
 # и верха головы (top): у шапки dy — её НИЖНИЙ край, у лицевых вещей — центр. Поверх — user://fit_user.json
@@ -195,6 +208,69 @@ static func apron_tex(path: String, pat: String) -> Texture:
 	it.create_from_image(img, 0)
 	Settings.tex_cache[key] = it  # не в Engine meta: ресурсы там падают при выходе из игры
 	return it
+
+
+# фартук целиком: [текстура, цвет modulate]. С цветом узора или тканью красим прямо в текстуре (modulate белый)
+static func apron_full(path: String, l: Dictionary) -> Array:
+	var pat := str(l.get("apron_pat", ""))
+	var pc := str(l.get("pat_color", ""))
+	var fab := str(l.get("apron_fab", ""))
+	var ai: int = int(l.get("apron", 0)) % APRONS.size()
+	if not pc in PAT_COLOR_RGB:
+		pc = ""
+	if not fab in FABRICS or not ResourceLoader.exists("res://assets/acc/fabric_%s.png" % fab.trim_prefix("fab_")):
+		fab = ""
+	if pc == "" and fab == "":
+		return [apron_tex(path, pat), APRONS[ai]]
+	if pat == "" and fab == "":
+		return [apron_tex(path, pat), APRONS[ai]]  # цвет узора без узора ничего не меняет
+	var key := "apron_full:%s:%s:%s:%s:%d" % [path, pat, pc, fab, ai]
+	if Settings.tex_cache.has(key):
+		return [Settings.tex_cache[key], Color(1, 1, 1)]
+	var t := tex(path)
+	if t == null:
+		return [t, APRONS[ai]]
+	var img: Image = t.get_data()
+	if img == null:
+		return [t, APRONS[ai]]
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var fimg: Image = null
+	if fab != "":
+		var ft: Texture = load("res://assets/acc/fabric_%s.png" % fab.trim_prefix("fab_"))
+		fimg = ft.get_data().duplicate()
+		if fimg.is_compressed():
+			fimg.decompress()
+		fimg.convert(Image.FORMAT_RGBA8)
+		fimg.lock()
+	var pcol: Color = PAT_COLOR_RGB.get(pc, Color(0, 0, 0))
+	img.lock()
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a < 0.1:
+				continue
+			var lum: float = max(c.r, max(c.g, c.b))
+			var base: Color = APRONS[ai]
+			if fimg:
+				base = fimg.get_pixel(x % fimg.get_width(), y % fimg.get_height())
+				lum = min(1.0, lum * 1.05)
+			var col := Color(base.r * lum, base.g * lum, base.b * lum, c.a)
+			if pat != "" and _pat_on(pat, x, y):
+				if pc != "":
+					col = Color(pcol.r * lum, pcol.g * lum, pcol.b * lum, c.a)
+				else:
+					col = Color(col.r * 0.62, col.g * 0.62, col.b * 0.62, c.a)
+			img.set_pixel(x, y, col)
+	img.unlock()
+	if fimg:
+		fimg.unlock()
+	var it := ImageTexture.new()
+	it.create_from_image(img, 0)
+	Settings.tex_cache[key] = it
+	return [it, Color(1, 1, 1)]
 
 
 static func _pat_on(pat: String, x: int, y: int) -> bool:
@@ -417,8 +493,9 @@ func _refresh(force: bool) -> void:
 	if bt == null:
 		return
 	body.texture = bt
-	apron.texture = apron_tex("res://assets/players/%s_%s_apron.png" % [bk, key], str(look.get("apron_pat", "")))
-	apron.modulate = APRONS[int(look.get("apron", 0)) % APRONS.size()]
+	var af := apron_full("res://assets/players/%s_%s_apron.png" % [bk, key], look)
+	apron.texture = af[0]
+	apron.modulate = af[1]
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
 	_bw = W
@@ -495,8 +572,9 @@ func _refresh_down(race: String) -> bool:
 	if bt == null:
 		return false
 	body.texture = bt
-	apron.texture = apron_tex("res://assets/players/%s_%s_apron.png" % [race, key], str(look.get("apron_pat", "")))
-	apron.modulate = APRONS[int(look.get("apron", 0)) % APRONS.size()]
+	var af2 := apron_full("res://assets/players/%s_%s_apron.png" % [race, key], look)
+	apron.texture = af2[0]
+	apron.modulate = af2[1]
 	var W: float = bt.get_width()
 	for s in [body, apron]:
 		s.flip_h = _flip
@@ -576,8 +654,8 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 	var W: float = bt.get_width()
 	var H: float = bt.get_height()
 	var layers := [[bt, Vector2.ZERO, 1.0, Color(1, 1, 1)]]
-	var at := apron_tex("res://assets/players/%s_%s_apron.png" % [bk, key], str(l.get("apron_pat", "")))
-	layers.append([at, Vector2.ZERO, 1.0, APRONS[int(l.get("apron", 0)) % APRONS.size()]])
+	var af3 := apron_full("res://assets/players/%s_%s_apron.png" % [bk, key], l)
+	layers.append([af3[0], Vector2.ZERO, 1.0, af3[1]])
 	var hi: Dictionary = M2.get(bk, M2[race])["frames"].get(key, {"top": 2, "cx": W / 2.0})
 	var top: float = hi["top"]
 	var face_id: String = l.get("face", "")

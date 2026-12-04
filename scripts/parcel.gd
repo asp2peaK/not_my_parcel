@@ -34,6 +34,7 @@ var calm := 0.0  # мимик успокоился после укуса
 var sorted := false  # уже разложена на правильный стеллаж
 var from_portal := false
 var stolen := false
+var tele_left := 0  # посылка-телепорт: сколько раз ещё сбежит из рук
 var valuable := false  # ценная: лежит в сейфе
 var in_safe := false
 var duo := false  # только вдвоём (кооп): огромный сундук или корова
@@ -45,7 +46,7 @@ func setup(p_code: String, p_cursed: bool, p_size: Vector3, tex: Texture) -> voi
 	size = p_size
 	mass = 2.0
 	collision_layer = 8
-	collision_mask = 1 | 4 | 8
+	collision_mask = 1 | 4 | 8 | 32  # 32: стенки клетки (взгляд сквозь них проходит)
 	continuous_cd = true
 	can_sleep = not cursed
 	contact_monitor = true
@@ -177,6 +178,8 @@ func on_grabbed() -> void:
 		remove_meta("tossed")
 	if box_type == "timer" and fuse < 0.0:
 		fuse = 35.0
+	if box_type == "teleport" and tele_left > 0 and get_parent().has_method("_tele_grab"):
+		get_parent()._tele_grab(self)
 
 
 func _set_held(v: bool) -> void:

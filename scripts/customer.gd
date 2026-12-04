@@ -105,8 +105,11 @@ func leave_kicked(text: String) -> void:
 	walk_to(door, "queue_free", 2.6)
 
 
-# очередь у окна: стоит в зале и ждёт, терпение тает вдвое медленнее, чем у окна
-const QUEUE_DRAIN := 0.5
+# очередь у окна: стоит в зале и ждёт, терпение тает чуть быстрее, чем у окна (стоять в очереди бесит),
+# а когда подходит к окну — часть терпения возвращается, у каждого по-своему
+const QUEUE_DRAIN := 1.15
+const QUEUE_RECOVER := {"king": 0.0, "orc": 0.05, "troll": 0.05, "berserker": 0.05, "darkknight": 0.08,
+	"granny": 0.4, "skeleton": 0.3, "ghost": 0.3, "maga": 0.4, "snowman": 0.3, "mummy": 0.25, "shepherd": 0.3}
 
 
 func queue_at(p: Vector3) -> void:
@@ -124,6 +127,8 @@ func go_to_slot(p_slot: int, target: Vector3) -> void:
 		return
 	slot = p_slot
 	state = "walking_in"
+	if not remote:
+		patience = min(max_patience, patience + max_patience * float(QUEUE_RECOVER.get(kind, 0.15)))
 	walk_to(target, "arrive")
 
 

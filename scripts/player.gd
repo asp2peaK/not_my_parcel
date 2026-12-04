@@ -36,7 +36,7 @@ func fun():
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 2 | 8
+	collision_mask = 1 | 2 | 8 | 32
 	var cs := CollisionShape.new()
 	var sh := CapsuleShape.new()
 	sh.radius = 0.3

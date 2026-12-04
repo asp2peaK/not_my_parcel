@@ -142,5 +142,13 @@
 {
 "code": "М-89",
 "type": "normal"
+},
+{
+"code": "Б-41",
+"type": "teleport"
+},
+{
+"code": "К-37",
+"type": "teleport"
 }
 ]

@@ -144,7 +144,7 @@ func _process(_d: float) -> void:
 # коробки в руках висят перед камерой игрока, а в отражении это далеко от нарисованных рук: «летают».
 # Поэтому настоящие коробки зеркалу не показываем (слой 4), а в руки кукле кладём их копию
 var _hidden := []
-var _proxy: MeshInstance
+var _proxies := []
 
 
 func _mirror_hands(p) -> void:
@@ -159,29 +159,38 @@ func _mirror_hands(p) -> void:
 		if not b in _hidden:
 			_set_vis_layers(b, 4)
 	_hidden = now
-	if _proxy == null:
-		_proxy = MeshInstance.new()
-		_proxy.mesh = CubeMesh.new()
-		_proxy.layers = 2
-		doll.add_child(_proxy)
-	var top = p.held
-	_proxy.visible = top != null and is_instance_valid(top) and doll.down == ""
-	if not _proxy.visible:
-		return
-	var mi: MeshInstance = null
-	for ch in top.get_children():
-		if ch is MeshInstance:
-			mi = ch
-			break
-	if mi == null:
-		_proxy.visible = false
-		return
-	var sz: Vector3 = top.size
-	# в руках кукла держит коробку поменьше: иначе она закрывает лицо
-	var k: float = min(1.0, 0.42 / max(sz.x, max(sz.y, sz.z)))
-	(_proxy.mesh as CubeMesh).size = sz * k
-	_proxy.material_override = mi.material_override
-	_proxy.translation = Vector3(0, 1.05, -0.22 - sz.z * k / 2.0)
+	# 0.29: копия каждой коробки из стопки, а не только верхней
+	var show: bool = doll.down == ""
+	var y := 1.05
+	var k_all := 1.0
+	for bx in now:
+		k_all = min(k_all, 0.42 / max(bx.size.x, max(bx.size.y, bx.size.z)))
+	for i in max(now.size(), _proxies.size()):
+		if i >= _proxies.size():
+			var pm := MeshInstance.new()
+			pm.mesh = CubeMesh.new()
+			pm.layers = 2
+			doll.add_child(pm)
+			_proxies.append(pm)
+		var px: MeshInstance = _proxies[i]
+		px.visible = show and i < now.size()
+		if not px.visible:
+			continue
+		var bx = now[i]
+		var mi: MeshInstance = null
+		for ch in bx.get_children():
+			if ch is MeshInstance:
+				mi = ch
+				break
+		if mi == null:
+			px.visible = false
+			continue
+		var sz: Vector3 = bx.size
+		# в руках кукла держит коробки поменьше: иначе они закрывают лицо
+		(px.mesh as CubeMesh).size = sz * k_all
+		px.material_override = mi.material_override
+		px.translation = Vector3(0, y + sz.y * k_all / 2.0 - 0.1, -0.22 - sz.z * k_all / 2.0)
+		y += sz.y * k_all
 
 
 func _set_vis_layers(n: Node, l: int) -> void:
@@ -268,11 +277,11 @@ func open() -> void:
 	nick_edit.rect_min_size = Vector2(230, 0)
 	nick_edit.add_font_override("font", font)
 	nr.add_child(nick_edit)
-	for key in ["race", "gender", "skin", "apron", "apron_pat", "hat", "face", "back", "pet"]:
+	for key in ["race", "gender", "skin", "apron", "apron_fab", "apron_pat", "pat_color", "hat", "face", "back", "pet"]:
 		var row := HBoxContainer.new()
 		r.add_child(row)
 		var l := Label.new()
-		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "apron_pat": "Узор", "hat": "Шапка", "face": "Лицо", "back": "Спина", "pet": "Питомец"}[key])
+		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "apron_fab": "Ткань", "apron_pat": "Узор", "pat_color": "Цвет", "hat": "Шапка", "face": "Лицо", "back": "Спина", "pet": "Питомец"}[key])
 		l.rect_min_size = Vector2(78, 0)
 		l.add_font_override("font", font)
 		row.add_child(l)
@@ -434,6 +443,14 @@ func _list(key: String) -> Array:
 			return range(Doll.APRONS.size())
 		"apron_pat":
 			return Doll.PATTERNS
+		"pat_color":
+			return Doll.PAT_COLORS
+		"apron_fab":
+			var fo := []
+			for id in Doll.FABRICS:
+				if id == "" or ResourceLoader.exists("res://assets/acc/fabric_%s.png" % id.trim_prefix("fab_")):
+					fo.append(id)
+			return fo
 		"hat":
 			return Doll.HATS
 		"face":
@@ -458,7 +475,7 @@ func _step(key: String, d: int) -> void:
 
 func _cur_locked() -> String:
 	# первая некупленная вещь в текущем наборе
-	for key in ["race", "hat", "face", "back", "pet"]:
+	for key in ["race", "hat", "face", "back", "pet", "apron_fab", "pat_color"]:
 		var id: String = edit.get(key, "")
 		if not Doll.owns(id):
 			return id
@@ -488,7 +505,10 @@ func _refresh() -> void:
 	rows["face"].text = tr(Doll.ITEM_NAMES[edit["face"]])
 	rows["back"].text = tr(Doll.ITEM_NAMES.get(str(edit.get("back", "")), "Нет"))
 	rows["pet"].text = tr(Doll.ITEM_NAMES.get(str(edit.get("pet", "")), "Нет"))
-	for key in ["race", "hat", "face", "back", "pet"]:
+	rows["apron_fab"].text = tr(Doll.ITEM_NAMES.get(str(edit.get("apron_fab", "")), "Нет")) if str(edit.get("apron_fab", "")) != "" else tr("Обычная")
+	var pcid := str(edit.get("pat_color", ""))
+	rows["pat_color"].text = tr(Doll.ITEM_NAMES.get(pcid, "Нет")) if pcid != "" else tr("Тон фартука")
+	for key in ["race", "hat", "face", "back", "pet", "apron_fab", "pat_color"]:
 		var locked: bool = not Doll.owns(str(edit.get(key, "")))
 		rows[key].add_color_override("font_color", Color(0.55, 0.35, 0.3) if locked else Color(0.24, 0.14, 0.07))
 	Doll.preview_into(preview, edit, VIEWS[view_i], 2.0)
@@ -554,7 +574,7 @@ func _coins() -> int:
 func close() -> void:
 	edit["nick"] = nick_edit.text.strip_edges()
 	# некупленное не надеваем: возвращаем то, что было
-	for key in ["race", "hat", "face", "back", "pet"]:
+	for key in ["race", "hat", "face", "back", "pet", "apron_fab", "pat_color"]:
 		if not Doll.owns(str(edit.get(key, ""))):
 			edit[key] = saved.get(key, "")
 	Settings.look = edit.duplicate()

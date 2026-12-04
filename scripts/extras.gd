@@ -11,6 +11,7 @@ const CAM_CD := 20.0
 var cam_cycle := 0.0
 var cam_led: MeshInstance
 var _scan_was := false
+var cam_scams := 0  # сколько мошенников камера ещё раскроет за эту смену (уровень улучшения: 1/2/3)
 
 
 func setup(p_main) -> void:
@@ -19,6 +20,7 @@ func setup(p_main) -> void:
 		var cm: Sprite3D = _icon_prop("up_coffee", Vector3(5.35, 0.98, -0.15), 0.42)  # не на откидной доске (x > 5.7): она поднимается
 		if cm:
 			main._clickable(cm, Vector3(0.16, 0.2, 0.16), tr("[ЛКМ/E] Кофемашина: чашка кофе (15 с бега, раз за смену)"), "_drink_coffee")
+	cam_scams = Game.lvl("camera")
 	if Game.lvl("camera") > 0:
 		cam_on = true
 		# висит в углу зала над окнами, смотрит на клиентов: видно сразу из-за стойки
@@ -102,7 +104,7 @@ func _process(delta: float) -> void:
 		if not scan:
 			# перезарядка: вернуть обычный цвет
 			for c in main.customers:
-				if is_instance_valid(c) and c.kind == "thief" and c.sprite:
+				if is_instance_valid(c) and (c.kind == "thief" or c.has_meta("cam_scam")) and c.sprite:
 					c.sprite.modulate = Color(1, 1, 1)
 			for p in main.parcels:
 				if is_instance_valid(p) and p.box_type == "mimic" and not p.delivered and p._mat:
@@ -111,8 +113,14 @@ func _process(delta: float) -> void:
 		return
 	var k := 0.5 + 0.5 * sin(_t * 6.0)
 	var red := Color(1, 1, 1).linear_interpolate(Color(1, 0.35, 0.35), k)
+	# мошенник у окна: камера раскрывает его, пока хватает заряда на смену
+	for c in main.waiting():
+		if is_instance_valid(c) and c.scammer and not c.has_meta("cam_scam") and cam_scams > 0:
+			c.set_meta("cam_scam", true)
+			cam_scams -= 1
+			main._flash(tr("КАМЕРА: у окна мошенник! Жми «ВОН!»") + "  " + (tr("(камера раскроет ещё %d)") % cam_scams if cam_scams > 0 else tr("(на эту смену всё)")), 3.0)
 	for c in main.customers:
-		if is_instance_valid(c) and c.kind == "thief" and c.sprite:
+		if is_instance_valid(c) and (c.kind == "thief" or (c.has_meta("cam_scam") and c.scammer)) and c.sprite:
 			c.sprite.modulate = red
 	for p in main.parcels:
 		if is_instance_valid(p) and p.box_type == "mimic" and not p.delivered and p._mat:

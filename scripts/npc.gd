@@ -71,7 +71,9 @@ func _process(delta: float) -> void:
 		_away = mv.dot(to_me) > 0.0  # уходит от камеры: видим спину
 	var back := _walking and _away and frames.has("back")
 	var f := "idle"
-	if pose != "" and frames.has(pose):
+	if pose == "sleep" and frames.has("sleep"):
+		f = "sleep2" if int(_t / 1.3) % 2 == 1 and frames.has("sleep2") else "sleep"
+	elif pose != "" and frames.has(pose):
 		f = pose
 	elif carry and frames.has("carry"):
 		f = "back_carry" if back and frames.has("back_carry") else "carry"
@@ -95,7 +97,31 @@ func _process(delta: float) -> void:
 			sprite.flip_h = second and not frames.has(base + "2")
 		sprite.translation.y = base_y + abs(sin(_t * 9.0)) * 0.04
 	else:
-		sprite.translation.y = base_y
+		# кадр другой высоты (сидит, спит): ставим ногами на пол
+		sprite.translation.y = frames.get(f, frames["idle"]).get_height() * PIXEL / 2.0
 	sprite.texture = frames.get(f, frames["idle"])
+	_update_zzz(pose == "sleep" and frames.has("zzz"))
 	if carry and is_instance_valid(carry):
 		carry.global_transform.origin = global_transform.origin + Vector3(0, base_y * 2.0 + 0.25, 0)
+
+
+# «Z-z-z» над спящим (голем после поимки вора)
+var _zzz: Sprite3D = null
+
+
+func _update_zzz(on: bool) -> void:
+	if not on:
+		if _zzz:
+			_zzz.visible = false
+		return
+	if _zzz == null:
+		_zzz = Sprite3D.new()
+		_zzz.texture = frames["zzz"]
+		_zzz.pixel_size = PIXEL
+		_zzz.billboard = SpatialMaterial.BILLBOARD_ENABLED
+		_zzz.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		add_child(_zzz)
+	_zzz.visible = true
+	var k := fmod(_t, 2.0) / 2.0
+	_zzz.translation = Vector3(0.25 + k * 0.1, frames["sleep"].get_height() * PIXEL + 0.1 + k * 0.25, 0)
+	_zzz.modulate.a = 1.0 - k * 0.8

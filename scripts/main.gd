@@ -8,11 +8,12 @@ const Customer = preload("res://scripts/customer.gd")
 # Номера и виды совпадают с tools/box_codes.json и текстурами assets/boxes/box_XX.png
 const CODES := ["В-20", "Г-84", "А-10", "М-69", "А-47", "Д-08", "Д-28", "А-12", "Г-54", "А-31", "А-71", "Г-08",
 	"М-73", "А-29", "К-81", "Д-75", "Г-07", "Б-06", "Д-18", "В-54", "Б-70", "А-74", "В-72", "М-88",
-	"Г-72", "М-60", "Г-66", "М-76", "Б-24", "М-66", "Г-81", "Д-24", "А-58", "В-19", "А-69", "М-89"]
+	"Г-72", "М-60", "Г-66", "М-76", "Б-24", "М-66", "Г-81", "Д-24", "А-58", "В-19", "А-69", "М-89",
+	"Б-41", "К-37"]
 const BOX_TYPES := ["cursed", "cursed", "cursed", "cursed", "explosive", "explosive", "explosive", "heavy", "heavy",
 	"heavy", "gift", "gift", "gift", "fragile", "fragile", "fragile", "normal", "normal",
 	"normal", "normal", "normal", "normal", "normal", "normal", "mimic", "mimic", "timer",
-	"timer", "chest", "chest", "frozen", "frozen", "living", "living", "normal", "normal"]
+	"timer", "chest", "chest", "frozen", "frozen", "living", "living", "normal", "normal", "teleport", "teleport"]
 const KINDS := {
 	"witch": ["Ведьма", ["Котёл пришёл? %s", "Мне зелья, номер %s", "Метла, заказ %s"]],
 	"orc": ["Орк", ["ОРК ЗАБРАТЬ %s!", "Топор. %s. Быстро.", "Где %s?! Я ждать!"]],
@@ -224,8 +225,9 @@ var lid_open := false
 var golem = null
 var golem_rest := 0.0  # голем поймал вора и отдыхает: следующего ловить тебе
 const GOLEM_POST := Vector3(6.35, 0, 4.25)  # в углу у двери, не на пути клиентов
-const GOLEM_REST := 60.0
+const GOLEM_REST := [180.0, 150.0, 120.0, 90.0, 60.0]  # отдых по уровням улучшения: 3:00 → 1:00
 var helper = null
+var credits_pending := false  # 0.29: после победы над боссом показать титры
 var helper_cd := 15.0
 var kick_buttons := {}
 var stats := {}  # счётчики смены: задания и книга жалоб
@@ -333,9 +335,13 @@ func _ready() -> void:
 	add_child(returns)
 	returns.setup(self)
 	for a in OS.get_cmdline_args():
-		if a.begins_with("--upg="):  # тесты: включить улучшения (--upg=coffee,camera)
+		if a.begins_with("--upg="):  # тесты: включить улучшения (--upg=coffee,camera или camera:3)
 			for u in a.substr(6).split(","):
-				Game.upgrades[u] = 1
+				var uu: PoolStringArray = u.split(":")
+				Game.upgrades[uu[0]] = int(uu[1]) if uu.size() > 1 else 1
+		if a.begins_with("--decor="):  # тесты: декор (--decor=lamp,barrel)
+			for d in a.substr(8).split(","):
+				Game.decor[d] = true
 	extras = load("res://scripts/extras.gd").new()
 	add_child(extras)
 	extras.setup(self)
@@ -343,6 +349,7 @@ func _ready() -> void:
 	add_child(story)
 	story.setup(self)
 	rare = load("res://scripts/rare.gd").new()
+	rare.name = "Rare"  # одно имя у хоста и гостей, чтобы ходили rpc
 	add_child(rare)
 	rare.setup(self)
 	var adm_s = load("res://scripts/admin.gd")
@@ -402,6 +409,10 @@ func _ready() -> void:
 		_rejoin_test()
 	if "--cooptest" in OS.get_cmdline_args():
 		_coop_test()
+	if "--raretest29" in OS.get_cmdline_args():
+		_rare_coop_test()
+	if "--cagetest29" in OS.get_cmdline_args():
+		_cage_test29()
 	if "--hctest" in OS.get_cmdline_args():
 		_hc_test()
 	if "--cattest" in OS.get_cmdline_args():
@@ -413,7 +424,7 @@ func _ready() -> void:
 	if "--storytest" in OS.get_cmdline_args():
 		_story_test()
 	for a in OS.get_cmdline_args():
-		if a.begins_with("--rare="):
+		if a.begins_with("--rare=") and not "--raretest29" in OS.get_cmdline_args():
 			_rare_test(a.substr(7))
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--showcase="):
@@ -432,6 +443,10 @@ func _ready() -> void:
 		_test6()
 	if "--shotsafe" in OS.get_cmdline_args():
 		_safetest()
+	if "--shot29" in OS.get_cmdline_args():
+		_test29()
+	if "--shotcredits" in OS.get_cmdline_args():
+		_creditstest()
 	if "--test7" in OS.get_cmdline_args():
 		_test7()
 	if "--test8" in OS.get_cmdline_args():
@@ -663,6 +678,7 @@ func _make_env() -> void:
 	env.fog_depth_begin = 3.0
 	env.fog_depth_end = 16.0
 	we.environment = env
+	we.name = "WorldEnv"
 	add_child(we)
 
 
@@ -1255,8 +1271,11 @@ func _build_helpers() -> void:
 	if Game.lvl("helper") > 0:
 		helper = NPC.new()
 		helper.setup(_char_frames("helper"))
-		helper.translation = Vector3(-1.2, 0, -1.3)
+		helper.translation = HELPER_HOME
 		add_child(helper)
+		helper_cd = helper_cd_sec()
+		var hb := _clickable(helper, Vector3(0.25, 0.45, 0.25), tr("Гоблин-помощник. Несёт коробку не туда? [ЛКМ/E] отобрать"), "_poke_helper")
+		hb.translation = Vector3(0, 0.45, 0)
 
 
 func _new_parcel(i: int):
@@ -1283,6 +1302,9 @@ func _new_parcel(i: int):
 			sz = Vector3(1.1, 0.75, 0.6)
 	p.setup(CODES[i], typ == "cursed", sz, t)
 	p.box_type = typ
+	if typ == "teleport":
+		p.tele_left = 1 + randi() % 2  # прыгает 1–2 раза, потом «устаёт»
+		p.set_meta("tex_idx", i)
 	p.duo = duo
 	if typ == "cow":
 		p.mass = 16.0
@@ -1372,6 +1394,8 @@ func _spawn_parcels() -> void:
 		if typ == "living" and Net.active and i == COW_IDX:
 			pass  # корова в коопе с первого дня
 		elif typ in ["mimic", "timer", "living"] and Game.day < 2:
+			continue
+		elif typ == "teleport" and Game.day < 6 and Game.mode != "chaos":
 			continue
 		var duo_item: bool = Net.active and (typ == "chest" or i == COW_IDX)
 		if not LETTERS.find(CODES[i].substr(0, 1)) in act and not duo_item:
@@ -1760,6 +1784,8 @@ func _spawn_customer() -> bool:
 	Mods.emit_signal("customer_spawned", self, c)
 	if Net.active:
 		rpc("net_customer", c.net_id, kind, p.code, line, c.slot, pat, target, c.scammer, c.fake, c.receipt_code)
+		if c.has_meta("vip"):
+			rare.rpc("net_vip", c.net_id)
 	_refresh_hud()
 	# следующий подтянется сам, если есть свободное место (по часам — по расписанию)
 	if not clock_mode() and customers.size() < Game.max_at_once():
@@ -1777,7 +1803,7 @@ func _spawn_customer() -> bool:
 func _char_frames(kind: String) -> Dictionary:
 	var fr := {}
 	for f in ["idle", "happy", "angry", "walk", "walk2", "back", "back_walk", "back_walk2", "run",
-			"hold", "point", "carry", "carry2", "back_carry", "back_carry2", "steal"]:
+			"hold", "point", "carry", "carry2", "back_carry", "back_carry2", "steal", "sleep", "sleep2", "wake", "zzz"]:
 		var path := "res://assets/chars/%s_%s.png" % [kind, f]
 		if ResourceLoader.exists(path):
 			var t: Texture = load(path)
@@ -1844,7 +1870,7 @@ func _on_customer_arrived(c) -> void:
 	var op = _parcel_by_code(c.order)
 	if op and op.box_type in ["living", "mimic"] and cage_area:
 		_tip("cage")
-	if Game.lvl("sorter") > 0:
+	if Game.lvl("sorter") > 0 and _use_sorter():
 		for q in parcels:
 			if is_instance_valid(q) and q.code == c.order:
 				q.set_highlight(true)
@@ -1954,6 +1980,47 @@ func _on_thief_escaped(c) -> void:
 	_customer_gone(c)
 
 
+# волшебная подсветка: 3/4/5 раз за смену по уровню
+var sorter_used := 0
+
+
+func sorter_max() -> int:
+	return [3, 4, 5][int(clamp(Game.lvl("sorter"), 1, 3)) - 1]
+
+
+func _use_sorter() -> bool:
+	if sorter_used >= sorter_max():
+		return false
+	sorter_used += 1
+	var left := sorter_max() - sorter_used
+	_flash(tr("Подсветка: осталось %d на смену") % left if left > 0 else tr("Подсветка: последняя на эту смену"), 1.5)
+	return true
+
+
+func golem_rest_sec() -> float:
+	return GOLEM_REST[int(clamp(Game.lvl("golem"), 1, GOLEM_REST.size())) - 1]
+
+
+func _golem_to_sleep() -> void:
+	if not golem:
+		return
+	golem.pose = ""
+	golem.go([GOLEM_POST], 2.0)
+	golem.say(tr("Уф... Голем отдыхает. Следующего лови сам!"), Color(0.8, 0.9, 1.0), 3.0)
+	yield(golem, "arrived")
+	if golem and golem_rest > 0.0:
+		golem.pose = "sleep"  # сидит и храпит (лист 108)
+
+
+func _golem_wake() -> void:
+	golem.pose = "wake"
+	if is_open:
+		golem.say(tr("Голем снова на посту!"), Color(1, 0.8, 0.4), 2.0)
+	yield(get_tree().create_timer(1.2, false), "timeout")
+	if golem and golem.pose == "wake":
+		golem.pose = ""
+
+
 func _thief_drop(c, by_golem: bool) -> void:
 	var b = c.drop_loot()
 	if b and is_instance_valid(b):
@@ -1983,12 +2050,9 @@ func _thief_grab(c, b) -> void:
 		if is_instance_valid(c) and c.state == "running":
 			golem.pose = "hold"
 			_thief_drop(c, true)
-			golem_rest = GOLEM_REST
+			golem_rest = golem_rest_sec()
 			yield(get_tree().create_timer(1.5, false), "timeout")
-			if golem:
-				golem.pose = ""
-				golem.go([GOLEM_POST], 2.0)
-				golem.say(tr("Уф... Голем отдыхает. Следующего лови сам!"), Color(0.8, 0.9, 1.0), 3.0)
+			_golem_to_sleep()
 	elif golem:
 		golem.say(tr("Хр-р-р... (отдыхает ещё %d с)") % int(ceil(golem_rest)), Color(0.8, 0.9, 1.0), 2.5)
 		_flash(tr("ВОР! Голем отдыхает — попади в вора коробкой!"), 2.5)
@@ -2481,6 +2545,7 @@ func _end_shift() -> void:
 			txt += "\n\n" + tr("Почтмейстер ушёл ни с чем.\nПопробуй последнюю смену ещё раз!")
 		if beaten:
 			Game.career_done = true
+			credits_pending = true
 			side = [tr("ФИНАЛ"), "", tr("Тёмный Почтмейстер получил все свои посылки и... улыбнулся. Впервые за тысячу лет."),
 				tr("«Ладно, работник. Этот пункт — лучший во всех королевствах». Он отдал тебе ключи от Гильдии."),
 				"", tr("Карьера пройдена! Можно работать дальше в бесконечном режиме."), "",
@@ -2492,6 +2557,9 @@ func _end_shift() -> void:
 	hud_panel_text.text = txt
 	hud_panel_side.text = PoolStringArray(side).join("\n")
 	hud_panel.visible = true
+	if credits_pending:
+		credits_pending = false
+		_credits_later()
 	if Net.active:
 		Ach.unlock("ACH_COOP")
 		# личный кошелёк каждому: 10% заработка смены на внешность (касса остаётся общей)
@@ -2623,55 +2691,117 @@ func _update_warehouse() -> void:
 			_chaos_brawl()
 
 
+const HELPER_CD := [20.0, 15.0, 12.0, 10.0, 7.0, 5.0]  # раз в сколько секунд берёт коробку, по уровням
+const HELPER_HOME := Vector3(-1.2, 0, -1.3)
+
+
+func helper_cd_sec() -> float:
+	return HELPER_CD[int(clamp(Game.lvl("helper"), 1, HELPER_CD.size())) - 1]
+
+
+# 0.29: гоблин раскладывает коробки с ленты/пола по полкам (по буквам, если они куплены).
+# Иногда пакостит: кладёт не на ту букву или тащит коробку к себе в угол.
 func _update_helper() -> void:
-	if helper.busy:
+	if helper.busy or shift_over:
 		return
 	helper_cd -= get_physics_process_delta_time()
 	if helper_cd > 0.0:
 		return
-	helper_cd = rand_range(16.0, 26.0)
-	var steal := randf() < 0.1
-	var target = null
+	helper_cd = helper_cd_sec()
 	var cand := []
-	var ordered := []
-	for c in waiting():
-		ordered.append(c.order)
 	for p in parcels:
-		if not is_instance_valid(p) or p.held or p.delivered or p.mode != RigidBody.MODE_RIGID:
+		if not is_instance_valid(p) or p.held or p.delivered or p.sorted or p.mode != RigidBody.MODE_RIGID:
 			continue
-		if p.global_transform.origin.z > -0.8 or p.box_type == "chest":
+		if p.in_safe or p.box_type in ["chest", "frozen"] or p.duo:
 			continue
-		if steal == (not p.code in ordered):
-			cand.append(p)
+		if p.linear_velocity.length() > 0.3 or _shelf_at(p.global_transform.origin) >= 0:
+			continue
+		if p.global_transform.origin.z > -0.8:
+			continue  # у стойки и в зале не трогает
+		cand.append(p)
 	if cand.empty():
-		helper_cd = 4.0
+		helper_cd = 3.0
 		return
-	target = pick(cand)
-	var c = _customer_for(target.code)
-	_helper_job(target, c, steal)
+	var p = pick(cand)
+	var r := randf()
+	var mode := "sort"
+	if r < 0.05:
+		mode = "steal"
+	elif r < 0.17 and Game.letters_on() and shelves.size() > 1:
+		mode = "wrong"
+	_helper_job(p, mode)
 
 
-func _helper_job(p, c, steal: bool) -> void:
+func _helper_target_shelf(p, mode: String) -> int:
+	var own := shelf_for(p.code) if Game.letters_on() else -1
+	var order := []
+	for si in shelves.size():
+		order.append(si)
+	order.shuffle()
+	if mode == "sort" and own >= 0:
+		order.erase(own)
+		order.push_front(own)
+	elif mode == "wrong" and own >= 0:
+		order.erase(own)
+	return order[0] if not order.empty() else -1
+
+
+func _helper_spot(si: int):
+	# свободное место на полке: перебираем ячейки по ярусам, занятые коробками пропускаем
+	if si < 0 or si >= shelves.size():
+		return null
+	var sh: Dictionary = shelves[si]
+	var rot: bool = sh.get("rot", 0) == 1
+	var half: float = sh["half"]
+	for y in [0.9, 0.1, 1.7]:
+		var off := -half + 0.25
+		while off <= half - 0.2:
+			var at: Vector3 = sh["pos"] + (Vector3(0, 0, off) if rot else Vector3(off, 0, 0)) + Vector3(0, y + 0.32, 0)
+			var busy := false
+			for q in parcels:
+				if is_instance_valid(q) and not q.held:
+					var d: Vector3 = q.global_transform.origin - at
+					if abs(d.y) < 0.35 and Vector2(d.x, d.z).length() < 0.42:
+						busy = true
+						break
+			if not busy:
+				return at
+			off += 0.45
+	return null
+
+
+func _helper_path(to: Vector3) -> Array:
+	# по центральному проходу (x = 0), чтобы не ходить сквозь стеллажи
+	return [Vector3(0, 0, helper.translation.z), Vector3(0, 0, to.z), to]
+
+
+func _helper_job(p, mode: String) -> void:
 	helper.busy = true
 	var pp: Vector3 = p.global_transform.origin
-	var stand := Vector3(pp.x, 0, pp.z + 0.9)
-	var a := Vector3(0, 0, helper.translation.z)
-	var path := [a, Vector3(0, 0, stand.z), stand]
-	helper.go(path, 2.4)
+	var stand := Vector3(pp.x, 0, pp.z + 0.6)
+	helper.go(_helper_path(stand), 2.6)
 	yield(helper, "arrived")
-	if not is_instance_valid(p) or p.held or p.delivered or shift_over:
-		helper.go([Vector3(0, 0, stand.z), Vector3(-1.2, 0, -1.3)], 2.4)
-		yield(helper, "arrived")
-		helper.busy = false
+	if not helper or not is_instance_valid(p) or p.held or p.delivered or p.sorted or shift_over:
+		_helper_home()
 		return
 	p.held = true
 	p.mode = RigidBody.MODE_KINEMATIC
 	helper.carry = p
-	if steal:
-		stat("helper_steal")
+	if mode == "steal":
 		helper.pose = "steal"
 		helper.say(tr("Хи-хи... никто не видел"), Color(1, 0.9, 0.5), 2.0)
-		yield(get_tree().create_timer(1.2, false), "timeout")
+		if golem and golem_rest <= 0.0:
+			_golem_catch_helper()
+		helper.go(_helper_path(HELPER_HOME), 1.8)  # медленнее: можно догнать и отобрать
+		yield(helper, "arrived")
+		if not helper or helper.carry != p:
+			helper.busy = false
+			return
+		yield(get_tree().create_timer(1.5, false), "timeout")
+		if not helper or helper.carry != p:
+			helper.busy = false
+			return
+		stat("helper_steal")
 		if is_instance_valid(p):
 			parcels.erase(p)
 			p.stolen = true
@@ -2681,27 +2811,146 @@ func _helper_job(p, c, steal: bool) -> void:
 		money = int(max(0, money - 3))
 		_flash(tr("Гоблин-помощник стащил посылку! -3"), 2.0)
 		_refresh_hud()
-		helper.go([Vector3(0, 0, stand.z), Vector3(-1.2, 0, -1.3)], 2.4)
-		yield(helper, "arrived")
 		helper.busy = false
 		return
-	helper.say(tr("Несу-несу!"), Color(0.7, 1, 0.7), 1.5)
-	var x := 0.0
-	if c and is_instance_valid(c):
-		x = c.global_transform.origin.x
-	helper.go([Vector3(0, 0, stand.z), Vector3(0, 0, -0.9), Vector3(x, 0, -0.9)], 2.4)
-	yield(helper, "arrived")
-	if is_instance_valid(p) and not p.delivered:
+	var si := _helper_target_shelf(p, mode)
+	var spot = _helper_spot(si)
+	if spot == null:
+		# всё занято: кладёт обратно и ждёт
 		helper.carry = null
-		p.global_transform.origin = Vector3(x, 1.3, -0.1)
+		_helper_drop(p)
+		helper.say(tr("Места нет!"), Color(1, 0.8, 0.6), 1.5)
+		_helper_home()
+		return
+	helper.say(tr("Хи-хи, сюда сойдёт") if mode == "wrong" else tr("Раскладываю!"), Color(1, 0.9, 0.5) if mode == "wrong" else Color(0.7, 1, 0.7), 1.5)
+	var rot: bool = shelves[si].get("rot", 0) == 1
+	var front: Vector3 = spot + (Vector3(0.7, 0, 0) if rot else Vector3(0, 0, 0.7))
+	front.y = 0
+	helper.go(_helper_path(front), 2.6)
+	yield(helper, "arrived")
+	if not helper or helper.carry != p:
+		helper.busy = false
+		return
+	helper.carry = null
+	if is_instance_valid(p) and not p.delivered:
+		p.global_transform.origin = spot
 		p.held = false
 		p.mode = RigidBody.MODE_RIGID
 		p.sleeping = false
 		p.linear_velocity = Vector3.ZERO
-	helper.carry = null
-	helper.go([Vector3(-1.2, 0, -1.3)], 2.4)
+		if OS.is_debug_build() and "--shot29" in OS.get_cmdline_args():
+			print("  helper put ", p.code, " at ", spot, " shelf ", si, " mode ", mode)
+			_dbg_pos_later(p)
+	_helper_home()
+
+
+func _dbg_pos_later(p) -> void:
+	yield(get_tree().create_timer(1.5, false), "timeout")
+	if is_instance_valid(p):
+		print("  later ", p.code, " at ", p.global_transform.origin, " shelf_at=", _shelf_at(p.global_transform.origin), " held=", p.held)
+
+
+# ---------------------------------------------------------------- посылка-телепорт
+func _tele_grab(p) -> void:
+	if net_client() or p.tele_left <= 0:
+		return
+	p.tele_left -= 1
+	var i: int = int(p.get_meta("tex_idx")) if p.has_meta("tex_idx") else 36
+	var base := ("boxes_en/box_%02d" if Settings.latin() else "boxes/box_%02d") % i
+	if p._mat and ResourceLoader.exists("res://assets/%s_b.png" % base):
+		p._mat.albedo_texture = tex(base + "_b", false)
+	Sfx.play_at("portal", p.global_transform.origin, 0.2, -6.0)
+	_tip("teleport")
+	yield(get_tree().create_timer(0.7, false), "timeout")
+	if not is_instance_valid(p) or p.delivered:
+		return
+	if p._mat:
+		p._mat.albedo_texture = tex(base, false)
+	if not p in player.stack:
+		return  # успели отдать или положить
+	player.stack.erase(p)
+	player.held = player.stack.back() if not player.stack.empty() else null
+	player.remove_collision_exception_with(p)
+	p.remove_collision_exception_with(player)
+	_tele_flash(p.global_transform.origin)
+	var order := []
+	for si in shelves.size():
+		order.append(si)
+	order.shuffle()
+	var spot = null
+	for si in order:
+		spot = _helper_spot(si)
+		if spot != null:
+			break
+	if spot == null:
+		spot = Vector3(rand_range(-3.0, 3.0), 0.6, rand_range(-6.0, -2.0))
+	p.held = false
+	p.mode = RigidBody.MODE_RIGID
+	p.sleeping = false
+	p.linear_velocity = Vector3.ZERO
+	p.global_transform.origin = spot
+	_tele_flash(spot)
+	_flash(tr("Посылка-телепорт сбежала на полку!") + (" " + tr("Ещё прыжок — и устанет.") if p.tele_left > 0 else " " + tr("Всё, устала: теперь не убежит.")), 2.5)
+
+
+func _tele_flash(at: Vector3) -> void:
+	if not ResourceLoader.exists("res://assets/props/tele_flash.png"):
+		return
+	var s := prop("tele_flash", at - Vector3(0, 0.3, 0), 0, 0.6, true)
+	s.shaded = false
+	var tw := create_tween()
+	tw.tween_property(s, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(s, "queue_free")
+
+
+func _helper_drop(p) -> void:
+	if not is_instance_valid(p):
+		return
+	p.global_transform.origin = helper.global_transform.origin + Vector3(0, 0.5, 0.3)
+	p.held = false
+	p.mode = RigidBody.MODE_RIGID
+	p.sleeping = false
+
+
+func _helper_home() -> void:
+	helper.pose = ""
+	helper.go(_helper_path(HELPER_HOME), 2.6)
 	yield(helper, "arrived")
-	helper.busy = false
+	if helper:
+		helper.busy = false
+
+
+# клик по гоблину, пока он несёт коробку: роняет её
+func _poke_helper(_b = null) -> void:
+	if net_client():
+		rpc_id(1, "net_poke_helper")
+		return
+	net_poke_helper()
+
+
+remote func net_poke_helper() -> void:
+	if not helper or helper.carry == null:
+		return
+	var p = helper.carry
+	helper.carry = null
+	_helper_drop(p)
+	helper.say(tr("Ой! Да я просто... переставлял!"), Color(1, 0.7, 0.5), 2.0)
+	helper.pose = ""
+	Sfx.play_at("whoosh", helper.global_transform.origin, 0.1, -4.0)
+	_helper_home()
+
+
+func _golem_catch_helper() -> void:
+	golem.pose = ""
+	golem.say(tr("Стоять, мелкий!"), Color(1, 0.8, 0.4), 2.0)
+	golem.go([helper.translation + Vector3(0.5, 0, 0)], 3.5)
+	yield(golem, "arrived")
+	if helper and helper.carry != null:
+		golem.pose = "hold"
+		net_poke_helper()
+		golem_rest = golem_rest_sec()
+		yield(get_tree().create_timer(1.2, false), "timeout")
+	_golem_to_sleep()
 
 
 func _lantern_off(ln) -> void:
@@ -2743,6 +2992,32 @@ func _blackout() -> void:
 	for ln in lanterns:
 		ln[1].visible = false
 		ln[0].modulate = Color(0.35, 0.3, 0.3)
+	# 0.29: по-настоящему темно. Всё вне луча фонарика почти чёрное (затемнение экрана с дыркой посередине),
+	# HUD и реплики клиентов видно, так что играть можно
+	var we = get_node_or_null("WorldEnv")
+	if we and we.environment:
+		we.environment.ambient_light_energy *= 0.15
+	var dl := CanvasLayer.new()
+	dl.layer = 0
+	add_child(dl)
+	var cr := ColorRect.new()
+	cr.anchor_right = 1.0
+	cr.anchor_bottom = 1.0
+	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform float dark = 0.93;
+uniform float r = 0.24;
+void fragment() {
+	vec2 uv = SCREEN_UV - vec2(0.5);
+	uv.x *= SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
+	float a = smoothstep(r * 0.45, r, length(uv)) * dark;
+	COLOR = vec4(0.01, 0.01, 0.03, a);
+}"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	cr.material = sm
+	dl.add_child(cr)
 	flashlight = SpotLight.new()
 	flashlight.light_energy = 2.2
 	flashlight.spot_range = 12.0
@@ -2842,6 +3117,23 @@ func relang() -> bool:
 func _reopen_settings() -> void:
 	_set_paused(true)
 	_open_settings()
+
+
+func _credits_later() -> void:
+	yield(get_tree().create_timer(2.5), "timeout")  # сначала видно «ФИНАЛ» в итогах смены
+	hud_panel.visible = false
+	var cr = load("res://scripts/credits.gd").new()
+	add_child(cr)
+	cr.connect("finished", self, "_credits_done")
+	cr.setup(self)
+
+
+func _credits_done(to_menu: bool) -> void:
+	if to_menu:
+		_to_menu()
+		return
+	hud_panel.visible = true
+	_play_music()
 
 
 func _to_menu() -> void:
@@ -3295,8 +3587,8 @@ func _process(_delta: float) -> void:
 	_update_carry()
 	if golem_rest > 0.0 and not get_tree().paused:
 		golem_rest -= _delta
-		if golem_rest <= 0.0 and golem and is_open:
-			golem.say(tr("Голем снова на посту!"), Color(1, 0.8, 0.4), 2.0)
+		if golem_rest <= 0.0 and golem:
+			_golem_wake()
 	_update_clock(_delta)
 	_update_tips(_delta)
 	_update_decor(_delta)
@@ -3769,8 +4061,8 @@ func _ring_desk(b) -> void:
 		_spawn_customer()
 
 
-const ANY_DECOR := ["gumball"]  # и на пол, и на стойку/стол
-const SURFACE_DECOR := ["vinyl", "trophy", "mouse_queen", "fishbowl", "piggy", "snowglobe", "candle"]  # ставятся только на стол/стойку, остальное — на пол
+const ANY_DECOR := ["gumball", "plant1", "plant2", "plant3"]  # и на пол, и на стойку/стол
+const SURFACE_DECOR := ["trophy", "mouse_queen", "fishbowl", "piggy", "snowglobe", "candle"]  # ставятся только на стол/стойку, остальное — на пол
 
 
 func _pick_decor(b) -> void:
@@ -4600,7 +4892,7 @@ func _boss_next(c) -> void:
 	c.line = tr(lines[int(clamp(2 - boss_left, 0, 1))]) % disp(p.code)
 	c._say(c.line, Color(0.85, 0.6, 1.0), 4.0)
 	_make_receipt(c)
-	if Game.lvl("sorter") > 0:
+	if Game.lvl("sorter") > 0 and _use_sorter():
 		p.set_highlight(true)
 	_flash(tr("Почтмейстер: осталось посылок %d") % boss_left, 2.0)
 
@@ -4760,7 +5052,7 @@ func _build_cage() -> void:
 		var off := Vector3(sin(ang), 0, cos(ang)) * S / 2
 		_quad(cg, Vector2(S, H), off + Vector3(0, H / 2, 0), Vector3(0, ang, 0), m.duplicate())
 		var wb := StaticBody.new()
-		wb.collision_layer = 1
+		wb.collision_layer = 32  # 0.29: коробки и игрок упираются, а взгляд проходит сквозь прутья к коробке внутри
 		wb.collision_mask = 0
 		var cs := CollisionShape.new()
 		var sh := BoxShape.new()
@@ -4781,8 +5073,13 @@ func _build_cage() -> void:
 	cage_area.translation = Vector3(0, 0.5, 0)
 	cg.add_child(cage_area)
 	# переставить: за верхний край стенок (внутрь клетки кладутся коробки)
-	var hb := _clickable(cg, Vector3(S / 2 + 0.02, 0.03, S / 2 + 0.02), tr("Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)"), "_pick_decor")
-	hb.translation = Vector3(0, H + 0.01, 0)
+	# 0.29: ручка — только узкая рамка по верху стенок. Раньше она закрывала весь верх, и взгляд упирался в неё:
+	# коробку было не положить внутрь и не достать
+	for r in 4:
+		var ang: float = r * PI / 2
+		var hb := _clickable(cg, Vector3(S / 2 + 0.02, 0.05, 0.05), tr("Клетка: живые, проклятые посылки и мимики в ней успокаиваются.  [ЛКМ/E] переставить (пока пункт закрыт)"), "_pick_decor")
+		hb.translation = Vector3(sin(ang), 0, cos(ang)) * S / 2 + Vector3(0, H + 0.01, 0)
+		hb.rotation.y = ang
 	# сверху ничего нет: коробки свободно кладутся и достаются
 
 
@@ -4873,7 +5170,24 @@ func _new_decor(id: String) -> void:
 	var dark: Material = mat("env_wood", 0.8, Color(0.3, 0.2, 0.14))
 	var h := 0.6
 	var w := 0.26
+	# 0.29: нарисованный декор (лист 111) вместо коробочек из кода
+	var dart := {"lamp": 1.65, "armchair": 0.95, "barrel": 0.85, "bookcase": 1.7}
+	if dart.has(id) and ResourceLoader.exists("res://assets/props/decor_%s.png" % id):
+		var ds := prop("decor_" + id, Vector3.ZERO, 0, dart[id], true)
+		_adopt(r, ds)
+		h = dart[id]
+		w = {"lamp": 0.22, "armchair": 0.42, "barrel": 0.3, "bookcase": 0.45}[id]
+		if id == "lamp":
+			var dl := OmniLight.new()
+			dl.light_color = Color(1.0, 0.8, 0.5)
+			dl.light_energy = 0.9
+			dl.omni_range = 3.2
+			dl.translation = Vector3(0, 1.4, 0)
+			r.add_child(dl)
+		id = "_art"
 	match id:
+		"_art":
+			pass
 		"lamp":
 			_cyl(r, 0.14, 0.16, 0.05, Vector3(0, 0.025, 0), dark)
 			_cyl(r, 0.025, 0.025, 1.4, Vector3(0, 0.72, 0), unshaded(Color(0.22, 0.18, 0.15)))
@@ -5066,8 +5380,18 @@ func _decor_item(id: String) -> void:
 			gm.roughness = 0.3
 			gm.emission_enabled = true
 			gm.emission = Color(0.4, 0.28, 0.05)
-			deco(Vector3(14, 0.02, 0.92), Vector3(0, 1.005, 0), gm)
-			deco(Vector3(14, 0.08, 0.02), Vector3(0, 0.9, 0.41), gm)
+			# над откидной доской золото — её часть: поднял доску, и полоса исчезает вместе с ней
+			deco(Vector3(14 - HATCH_W, 0.02, 0.92), Vector3(-HATCH_W / 2.0, 1.005, 0), gm)
+			deco(Vector3(14 - HATCH_W, 0.08, 0.02), Vector3(-HATCH_W / 2.0, 0.9, 0.41), gm)
+			if hatch:
+				for gd in [[Vector3(HATCH_W, 0.02, 0.92), Vector3(0, 0.53, 0)], [Vector3(HATCH_W, 0.08, 0.02), Vector3(0, 0.425, 0.41)]]:
+					var gmi := MeshInstance.new()
+					var gcm := CubeMesh.new()
+					gcm.size = gd[0]
+					gmi.mesh = gcm
+					gmi.material_override = gm
+					gmi.translation = gd[1]
+					hatch.add_child(gmi)
 		"mouse_queen":
 			var r := _movable("mouse_queen", Vector3(-4.6, 0.98, 0.05))
 			_adopt(r, prop("mouse_plush", Vector3.ZERO, 0, 0.4, true))
@@ -5395,6 +5719,91 @@ func _test5() -> void:
 	get_tree().quit()
 
 
+func _creditstest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(2.0), "timeout")
+	_credits_later()
+	yield(get_tree().create_timer(9.0), "timeout")
+	_save(dir + "/cr_1.png")
+	yield(get_tree().create_timer(14.0), "timeout")
+	_save(dir + "/cr_2.png")
+	var cr = null
+	for ch in get_children():
+		if ch.has_method("_finish_scroll"):
+			cr = ch
+	if cr:
+		cr._finish_scroll()
+	yield(get_tree().create_timer(1.0), "timeout")
+	_save(dir + "/cr_3.png")
+	get_tree().quit()
+
+
+func _test29() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	if OS.get_environment("WIN") != "":
+		var wh: PoolStringArray = OS.get_environment("WIN").split("x")
+		OS.window_size = Vector2(int(wh[0]), int(wh[1]))
+	yield(get_tree().create_timer(4.0), "timeout")
+	player.global_transform.origin = Vector3(0, 0.05, -1.6)
+	player.rotation.y = 0
+	player.cam.rotation.x = -0.1
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(dir + "/v29_ware.png")
+	if OS.get_environment("TELE") != "":
+		var tp = _new_parcel(36)
+		add_child(tp)
+		parcels.append(tp)
+		tp.global_transform.origin = player.global_transform.origin + Vector3(0, 1.0, -0.8)
+		yield(get_tree().create_timer(0.5), "timeout")
+		for k in 3:
+			player.grab(tp)
+			yield(get_tree().create_timer(0.35), "timeout")
+			if k == 0:
+				_save(dir + "/v29_tele.png")
+			yield(get_tree().create_timer(1.2), "timeout")
+			print("tele try ", k, ": held=", player.held == tp, " left=", tp.tele_left, " pos=", tp.global_transform.origin, " shelf=", _shelf_at(tp.global_transform.origin))
+		get_tree().quit()
+		return
+	if OS.get_environment("ONLY1") != "":
+		get_tree().quit()
+		return
+	if golem:
+		golem_rest = 20.0
+		_golem_to_sleep()
+		yield(get_tree().create_timer(5.0), "timeout")
+		player.global_transform.origin = GOLEM_POST + Vector3(-2.0, 0.05, -0.6)
+		player.look_at(GOLEM_POST + Vector3(0, 0.05, 0), Vector3.UP)
+		player.cam.rotation.x = -0.2
+		yield(get_tree().create_timer(0.5), "timeout")
+		_save(dir + "/v29_golem.png")
+	# зал с декором
+	player.global_transform.origin = Vector3(0, 0.05, 1.2)
+	player.rotation.y = PI / 2
+	player.cam.rotation.x = -0.15
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(dir + "/v29_hall_l.png")
+	player.rotation.y = -PI / 2
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(dir + "/v29_hall_r.png")
+	if helper:
+		var before := 0
+		for q in parcels:
+			if is_instance_valid(q) and _shelf_at(q.global_transform.origin) >= 0:
+				before += 1
+		_portal_wave(4)
+		yield(get_tree().create_timer(4.0), "timeout")
+		helper_cd = 0.0
+		for k in 10:
+			yield(get_tree().create_timer(2.5), "timeout")
+			print("  helper t=", k, " pos=", helper.translation, " carry=", helper.carry != null, " busy=", helper.busy, " pose=", helper.pose)
+		var after := 0
+		for q in parcels:
+			if is_instance_valid(q) and _shelf_at(q.global_transform.origin) >= 0:
+				after += 1
+		print("helper: on shelves before=", before, " after=", after, " busy=", helper.busy)
+	get_tree().quit()
+
+
 func _safetest() -> void:
 	# сейф: из закрытой фазы наводимся на бок и на дверцу, смотрим подсказку
 	yield(get_tree().create_timer(2.0), "timeout")
@@ -5701,6 +6110,7 @@ remote func net_req_release(code: String, throw: bool, charge: float, dir: Vecto
 		p.set_meta("power", charge)
 		p.apply_central_impulse(dir * lerp(player.THROW_MIN, player.THROW_MAX, charge) * min(p.mass, 2.0))
 		Sfx.play_at("whoosh", p.global_transform.origin, 0.1, 0.0)
+		rare.on_throw()  # инспектор видит и броски гостей
 
 
 remote func net_req_kick(slot: int) -> void:
@@ -6365,7 +6775,11 @@ func _looktest() -> void:
 		if not it in Settings.owned:
 			Settings.owned.append(it)
 	Settings.look = {"nick": "Test", "race": race.trim_suffix("_f"), "gender": "f" if race.ends_with("_f") else "m", "skin": 0,
-		"apron": 1, "apron_pat": OS.get_environment("PAT"), "hat": "crown", "face": "", "back": back, "pet": "pet_rat"}
+		"apron": 1, "apron_pat": OS.get_environment("PAT"), "hat": "crown", "face": "", "back": back, "pet": "pet_rat",
+		"apron_fab": OS.get_environment("FAB"), "pat_color": OS.get_environment("PC")}
+	for it2 in [OS.get_environment("FAB"), OS.get_environment("PC")]:
+		if it2 != "" and not it2 in Settings.owned:
+			Settings.owned.append(it2)
 	yield(get_tree().create_timer(1.5), "timeout")
 	var mp: Vector3 = mirror.global_transform.origin
 	player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + 1.4)
@@ -7694,3 +8108,55 @@ func _bbcooptest() -> void:
 		yield(get_tree().create_timer(8.0), "timeout")
 		print("BBCOOP guest playing=", bb.player.playing, " cur=", bb.cur_name)
 		get_tree().quit()
+
+
+func _rare_coop_test() -> void:
+	# кооп-проверка редких событий: хост открывает пункт, событие из --rare= стартует через 3 с
+	var tag := "HOST" if Net.is_host else "CLIENT"
+	if Net.is_host:
+		yield(get_tree().create_timer(3.0), "timeout")
+		if not is_open:
+			_flip_sign(null)
+	var n := int(OS.get_environment("RN")) if OS.get_environment("RN") != "" else 9
+	for k in n:
+		yield(get_tree().create_timer(1.5), "timeout")
+		var rp := []
+		for r in rare.rats:
+			if is_instance_valid(r[0]):
+				rp.append(r[0].global_transform.origin.snapped(Vector3(0.1, 0.1, 0.1)))
+		var pp := []
+		for q in rare.puddles:
+			pp.append(q[1])
+		var mm := 0
+		for p in parcels:
+			if is_instance_valid(p) and p.box_type == "mimic":
+				mm += 1
+		print("%s t=%d open=%s ev=%s left=%.1f rats=%s puddles=%s insp=%s mimics=%d icon=%s" % [tag, k, is_open, rare.event, rare.left, rp, pp,
+			rare.insp != null and is_instance_valid(rare.insp), mm, rare.icon != null and is_instance_valid(rare.icon)])
+	get_tree().quit()
+
+
+func _cage_test29() -> void:
+	yield(get_tree().create_timer(2.0), "timeout")
+	var cpos: Vector3 = cage_root.global_transform.origin
+	var cp = parcels[0]
+	cp.global_transform.origin = cpos + Vector3(0, 0.3, 0)
+	cp.linear_velocity = Vector3.ZERO
+	yield(get_tree().create_timer(1.2), "timeout")
+	print("CAGE inside0=", cp in cage_area.get_overlapping_bodies(), " p=", cp.global_transform.origin)
+	player.global_transform.origin = cpos + Vector3(1.2, 0.05, 0.0)
+	player.look_at(cpos + Vector3(0, 0.05, 0), Vector3.UP)
+	player.rotation.x = 0
+	player.rotation.z = 0
+	player.cam.rotation.x = -0.88
+	yield(get_tree().create_timer(0.5), "timeout")
+	var hit = player.ray.get_collider() if player.ray.is_colliding() else null
+	print("CAGE looked parcel=", player.looked_parcel() == cp, " hit=", hit, " par=", hit.get_parent().name if hit else "", " at=", hit.global_transform.origin if hit else "", " layer=", hit.collision_layer if hit else 0, " pt=", player.ray.get_collision_point())
+	_save(OS.get_environment("SHOT_DIR") + "/cage29.png")
+	player.grab(cp)
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("CAGE held=", cp.held)
+	player.release(false)
+	yield(get_tree().create_timer(1.5), "timeout")
+	print("CAGE put back inside=", cp in cage_area.get_overlapping_bodies(), " p=", cp.global_transform.origin)
+	get_tree().quit()
