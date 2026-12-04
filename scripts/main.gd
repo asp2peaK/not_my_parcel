@@ -455,6 +455,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--look="):
 			_look_shots(a.substr(7))
+	if "--shotlook" in OS.get_cmdline_args():
+		_looktest()
 	if "--mirrortest" in OS.get_cmdline_args():
 		_mirrortest()
 	if "--shotlow" in OS.get_cmdline_args():
@@ -543,6 +545,13 @@ func _esc() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 1–8: эмоция-облачко над головой (в коопе видят напарники)
+	if event is InputEventKey and event.pressed and not event.echo and not get_tree().paused:
+		var k: int = event.physical_scancode if event.physical_scancode != 0 else event.scancode
+		if k >= KEY_1 and k <= KEY_8 and (not shift_over or evening):
+			_emote(k - KEY_1 + 1)
+			get_tree().set_input_as_handled()
+			return
 	if carrying and event.is_action_pressed("restart"):
 		_rotate_carried()  # R — повернуть стеллаж поперёк / обратно, декор — на 90°
 		return
@@ -6313,6 +6322,35 @@ func _presstest() -> void:
 	get_tree().quit()
 
 
+func _looktest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	var race := "human"
+	for a in OS.get_cmdline_args():
+		if a.begins_with("--race="):
+			race = a.substr(7)
+	for it in ["bag_hike", "bag_bunny", "pet_rat", "pet_dragon", "crown"]:
+		if not it in Settings.owned:
+			Settings.owned.append(it)
+	Settings.look = {"nick": "Test", "race": race.trim_suffix("_f"), "gender": "f" if race.ends_with("_f") else "m", "skin": 0,
+		"apron": 1, "apron_pat": OS.get_environment("PAT"), "hat": "crown", "face": "", "back": "bag_hike", "pet": "pet_rat"}
+	yield(get_tree().create_timer(1.5), "timeout")
+	var mp: Vector3 = mirror.global_transform.origin
+	player.global_transform.origin = Vector3(mp.x, 0.05, mp.z + 1.4)
+	player.rotation.y = 0.0
+	player.cam.rotation.x = -0.1
+	mirror.doll.set_look(Settings.look)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_emote(3)
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(dir + "/look_mirror.png")
+	mirror.open()
+	for v in 3:
+		yield(get_tree().create_timer(0.4), "timeout")
+		_save(dir + "/look_ui_%d.png" % v)
+		mirror._rotate()
+	get_tree().quit()
+
+
 func _mirrortest() -> void:
 	var dir := OS.get_environment("SHOT_DIR")
 	yield(get_tree().create_timer(1.5), "timeout")
@@ -6515,6 +6553,41 @@ remote func net_look(l: Dictionary) -> void:
 	var av = _avatar(id)
 	if av.has_method("set_look"):
 		av.set_look(l)
+
+
+# ---------------------------------------------------------------- эмоции (v0.28)
+var emote_cd := 0.0
+var emote_hud: TextureRect
+
+
+func _emote(i: int) -> void:
+	if OS.get_ticks_msec() < emote_cd or not ResourceLoader.exists("res://assets/ui/emote_%d.png" % i):
+		return
+	emote_cd = OS.get_ticks_msec() + 700
+	var t: Texture = tex("ui/emote_%d" % i, false)
+	if emote_hud == null or not is_instance_valid(emote_hud):
+		emote_hud = TextureRect.new()
+		emote_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud_hint.get_parent().add_child(emote_hud)
+	emote_hud.texture = t
+	emote_hud.rect_size = Vector2(34, 34)
+	emote_hud.rect_position = Vector2(320 - 17, 222)
+	emote_hud.modulate.a = 1.0
+	emote_hud.visible = true
+	var tw := create_tween()
+	tw.tween_property(emote_hud, "rect_position:y", 212.0, 0.25)
+	tw.tween_interval(1.6)
+	tw.tween_property(emote_hud, "modulate:a", 0.0, 0.4)
+	if mirror and is_instance_valid(mirror) and mirror.doll and mirror.doll.has_method("show_emote"):
+		mirror.doll.show_emote(t)  # и в зеркале видно
+	if Net.active:
+		rpc("net_emote", i)
+
+
+remote func net_emote(i: int) -> void:
+	var av = avatars.get(get_tree().get_rpc_sender_id())
+	if av and av.has_method("show_emote") and ResourceLoader.exists("res://assets/ui/emote_%d.png" % i):
+		av.show_emote(tex("ui/emote_%d" % i, false))
 
 
 # напарник открыл зеркало ("mirror") или закрыл ("")

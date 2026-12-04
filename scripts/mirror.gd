@@ -252,11 +252,11 @@ func open() -> void:
 	nick_edit.rect_min_size = Vector2(230, 0)
 	nick_edit.add_font_override("font", font)
 	nr.add_child(nick_edit)
-	for key in ["race", "gender", "skin", "apron", "apron_pat", "hat", "face"]:
+	for key in ["race", "gender", "skin", "apron", "apron_pat", "hat", "face", "back", "pet"]:
 		var row := HBoxContainer.new()
 		r.add_child(row)
 		var l := Label.new()
-		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "apron_pat": "Узор", "hat": "Шапка", "face": "Лицо"}[key])
+		l.text = tr({"race": "Раса", "gender": "Пол", "skin": "Кожа", "apron": "Фартук", "apron_pat": "Узор", "hat": "Шапка", "face": "Лицо", "back": "Спина", "pet": "Питомец"}[key])
 		l.rect_min_size = Vector2(78, 0)
 		l.add_font_override("font", font)
 		row.add_child(l)
@@ -350,8 +350,12 @@ func _toggle_fit() -> void:
 	_refresh()
 
 
+const FIT_SLOTS := ["hat", "face", "back", "pet"]
+const FIT_SLOT_NAMES := {"hat": "Шапка", "face": "Лицо", "back": "Спина", "pet": "Питомец"}
+
+
 func _fit_slot() -> void:
-	fit_slot = "face" if fit_slot == "hat" else "hat"
+	fit_slot = FIT_SLOTS[(FIT_SLOTS.find(fit_slot) + 1) % FIT_SLOTS.size()]
 	_refresh()
 
 
@@ -417,6 +421,12 @@ func _list(key: String) -> Array:
 			return Doll.HATS
 		"face":
 			return Doll.FACES
+		"back", "pet":
+			var out := []
+			for id in (Doll.BACKS if key == "back" else Doll.PETS):
+				if Doll.has_art(id):
+					out.append(id)
+			return out
 	return []
 
 
@@ -431,8 +441,8 @@ func _step(key: String, d: int) -> void:
 
 func _cur_locked() -> String:
 	# первая некупленная вещь в текущем наборе
-	for key in ["race", "hat", "face"]:
-		var id: String = edit[key]
+	for key in ["race", "hat", "face", "back", "pet"]:
+		var id: String = edit.get(key, "")
 		if not Doll.owns(id):
 			return id
 	return ""
@@ -459,12 +469,14 @@ func _refresh() -> void:
 	rows["apron_pat"].text = tr(Doll.PATTERN_NAMES.get(str(edit.get("apron_pat", "")), "Без узора"))
 	rows["hat"].text = tr(Doll.ITEM_NAMES[edit["hat"]])
 	rows["face"].text = tr(Doll.ITEM_NAMES[edit["face"]])
-	for key in ["race", "hat", "face"]:
-		var locked: bool = not Doll.owns(edit[key])
+	rows["back"].text = tr(Doll.ITEM_NAMES.get(str(edit.get("back", "")), "Нет"))
+	rows["pet"].text = tr(Doll.ITEM_NAMES.get(str(edit.get("pet", "")), "Нет"))
+	for key in ["race", "hat", "face", "back", "pet"]:
+		var locked: bool = not Doll.owns(str(edit.get(key, "")))
 		rows[key].add_color_override("font_color", Color(0.55, 0.35, 0.3) if locked else Color(0.24, 0.14, 0.07))
 	Doll.preview_into(preview, edit, VIEWS[view_i], 2.0)
 	if fit_row and fit_row.visible:
-		fit_slot_btn.text = tr("Шапка") if fit_slot == "hat" else tr("Лицо")
+		fit_slot_btn.text = tr(FIT_SLOT_NAMES.get(fit_slot, "Шапка"))
 		var id := _fit_id()
 		if id == "":
 			fit_info.text = tr("нет вещи")
@@ -525,9 +537,9 @@ func _coins() -> int:
 func close() -> void:
 	edit["nick"] = nick_edit.text.strip_edges()
 	# некупленное не надеваем: возвращаем то, что было
-	for key in ["race", "hat", "face"]:
-		if not Doll.owns(edit[key]):
-			edit[key] = saved[key]
+	for key in ["race", "hat", "face", "back", "pet"]:
+		if not Doll.owns(str(edit.get(key, ""))):
+			edit[key] = saved.get(key, "")
 	Settings.look = edit.duplicate()
 	Settings.save_cfg()
 	doll.set_look(Settings.look)

@@ -59,7 +59,8 @@ var tut_seen := false  # обучение уже проходили: новые 
 var wallet := 0  # личный кошелёк на внешность: в коопе капает 10% заработка смены, тратится в зеркале
 var last_slot := 1  # слот сохранения, с которым играли последним (Game.slot)
 const REMOVED_ITEMS := {"headphones": 120, "bandana": 80, "eyepatch": 60, "monocle": 200, "mustache": 80}
-var owned := ["human", "postal", "beanie", "glasses"]  # после смены языка снова открыть настройки
+var tex_cache := {}  # текстуры, нарисованные кодом (узоры фартука)
+var owned := ["human", "postal", "beanie", "glasses", "bag_mail"]  # после смены языка снова открыть настройки
 
 
 func _ready() -> void:
@@ -389,6 +390,8 @@ func load_cfg() -> void:
 		for it in ow:
 			if not it in owned:
 				owned.append(it)
+	if not "bag_mail" in owned:
+		owned.append("bag_mail")  # v0.28: почтовый рюкзак у всех бесплатно
 	# v0.18: наушники и бандану убрали (не садились на голову) — купленные возвращаем деньгами в личный кошелёк
 	for it in REMOVED_ITEMS:
 		if it in owned:

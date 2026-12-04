@@ -99,6 +99,11 @@ func _update_bubble() -> void:
 	bubble_text = _name + ("\n" + tr("примеряет у зеркала") if busy == "mirror" else "")
 
 
+func show_emote(t: Texture) -> void:
+	if doll:
+		doll.show_emote(t)
+
+
 # напарник нажал кнопку / рычаг / табличку: рука вперёд
 func press() -> void:
 	if doll:

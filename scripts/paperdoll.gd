@@ -18,6 +18,9 @@ const HEART := [".#.#.", "#####", ".###.", "..#.."]
 const HATS := ["", "postal", "beanie", "chef", "propeller", "flowers", "wizard", "cowboy", "viking", "crown", "mouse_ears",
 	"tophat", "fez", "party", "beret", "straw", "mushroom"]
 const FACES := ["", "glasses", "bowtie", "sunglasses", "hearts", "stars", "glasses3d"]  # повязку убрали после v0.18, монокль и усы после v0.26
+# v0.28: спина (рюкзаки, крылья) и питомец на плече. Вещи без картинки в зеркале не показываются
+const BACKS := ["", "bag_mail", "bag_hike", "bag_bunny", "bag_crate", "wings_bat", "wings_fairy", "wings_dragon", "wings_angel"]
+const PETS := ["", "pet_rat", "pet_crow", "pet_dragon", "pet_slime"]
 # монокль на одном (правом) глазу: сбоку видно только с той стороны, где этот глаз (вид без отражения)
 const ONE_EYE := []
 const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", "beanie": "Шапка с помпоном", "chef": "Колпак повара",
@@ -27,12 +30,18 @@ const ITEM_NAMES := {"": "Нет", "postal": "Почтовая фуражка", 
 	"scarf": "Шарф", "mustache": "Накладные усы", "sunglasses": "Тёмные очки",
 	"tophat": "Цилиндр", "fez": "Феска", "party": "Праздничный колпак", "beret": "Берет", "straw": "Соломенная шляпа",
 	"mushroom": "Шляпка мухомора", "hearts": "Очки-сердечки", "stars": "Очки-звёзды", "monocle": "Монокль",
-	"glasses3d": "3D-очки"}
+	"glasses3d": "3D-очки",
+	"bag_mail": "Почтовый рюкзак", "bag_hike": "Походный рюкзак", "bag_bunny": "Рюкзак-зайка", "bag_crate": "Ящик за спиной",
+	"wings_bat": "Крылья летучей мыши", "wings_fairy": "Крылья феи", "wings_dragon": "Крылья дракона", "wings_angel": "Крылья ангела",
+	"pet_rat": "Крыса-почтальон", "pet_crow": "Ворон", "pet_dragon": "Дракончик", "pet_slime": "Слайм"}
 const PRICE := {"postal": 0, "beanie": 0, "chef": 80, "bandana": 80, "propeller": 100, "flowers": 80,
 	"headphones": 120, "wizard": 160, "cowboy": 160, "viking": 200, "crown": 300, "mouse_ears": -1,
 	"glasses": 0, "bowtie": 50, "eyepatch": 60, "scarf": 80, "mustache": 80, "sunglasses": 100,
 	"tophat": 220, "fez": 140, "party": 90, "beret": 120, "straw": 140, "mushroom": 180,
-	"hearts": 120, "stars": 120, "monocle": 200, "glasses3d": 100}
+	"hearts": 120, "stars": 120, "monocle": 200, "glasses3d": 100,
+	"bag_mail": 0, "bag_hike": 150, "bag_bunny": 120, "bag_crate": 180,
+	"wings_bat": 250, "wings_fairy": 250, "wings_dragon": 300, "wings_angel": 300,
+	"pet_rat": 200, "pet_crow": 220, "pet_dragon": 350, "pet_slime": 180}
 # посадка вещей: assets/acc/fit.json, ключ «раса/вид/вещь» → [dx, dy, масштаб] в пикселях кадра от центра головы (cx)
 # и верха головы (top): у шапки dy — её НИЖНИЙ край, у лицевых вещей — центр. Поверх — user://fit_user.json
 # (редактор посадки у зеркала), так подгонку можно поправить прямо в игре и прислать файл
@@ -69,7 +78,25 @@ static func fit_of(race: String, view: String, id: String) -> Array:
 		a = fits().get("%s/%s/%s" % [race.trim_suffix("_f"), view, id])
 	if typeof(a) == TYPE_ARRAY and a.size() >= 3:
 		return [float(a[0]), float(a[1]), float(a[2])]
+	return fit_default(race, view, id)
+
+
+# посадка по умолчанию: шапка — нижний край, лицо — центр, спина — центр, питомец — нижний край (на плече)
+static func fit_default(race: String, view: String, id: String) -> Array:
+	var k: float = {"orc": 1.25, "goblin": 0.95}.get(race.trim_suffix("_f"), 1.0)
+	if id in BACKS:
+		var wing := id.begins_with("wings")
+		var d: Array = {"front": [0.0, 36.0 if not wing else 40.0], "side": [-9.0 if not wing else -7.0, 44.0 if not wing else 40.0],
+			"back": [0.0, 44.0 if not wing else 40.0]}[view]
+		return [d[0] * k, d[1] * k, k]
+	if id in PETS:
+		var dx: float = {"front": 11.0, "side": -2.0, "back": -11.0}[view]
+		return [dx * k, 30.0 * k, k]
 	return [0.0, 12.0 if id in HATS else 17.0, 1.0]
+
+
+static func has_art(id: String) -> bool:
+	return id == "" or ResourceLoader.exists("res://assets/acc/%s_front.png" % id)
 
 
 # правка из редактора: пишем в пользовательский файл и сразу в кэш
@@ -147,8 +174,8 @@ static func apron_tex(path: String, pat: String) -> Texture:
 	if t == null or pat == "" or not pat in PATTERNS:
 		return t
 	var key := "apron_pat:" + path + ":" + pat
-	if Engine.has_meta(key):
-		return Engine.get_meta(key)
+	if Settings.tex_cache.has(key):
+		return Settings.tex_cache[key]
 	var img: Image = t.get_data()
 	if img == null:
 		return t
@@ -166,7 +193,7 @@ static func apron_tex(path: String, pat: String) -> Texture:
 	img.unlock()
 	var it := ImageTexture.new()
 	it.create_from_image(img, 0)
-	Engine.set_meta(key, it)
+	Settings.tex_cache[key] = it  # не в Engine meta: ресурсы там падают при выходе из игры
 	return it
 
 
@@ -218,6 +245,10 @@ var body: Sprite3D
 var apron: Sprite3D
 var hat: Sprite3D
 var face: Sprite3D
+var backspr: Sprite3D
+var petspr: Sprite3D
+var _pet_tex := []  # [обычная, моргает] для вида спереди
+var _blink := false
 var view_cam: Camera  # для зеркала: вид считаем от этой камеры
 var front_cos := 0.5  # с какого угла (косинус) спереди/сзади переходим на вид сбоку
 var walking := false
@@ -239,6 +270,8 @@ func _init() -> void:
 	apron = _layer(1)
 	hat = _layer(3)
 	face = _layer(2)
+	backspr = _layer(2)
+	petspr = _layer(4)
 	headspr = _layer(0)
 	headspr.region_enabled = true
 	headspr.visible = false
@@ -256,9 +289,41 @@ func _layer(prio: int) -> Sprite3D:
 	return s
 
 
+var _emote_spr: Sprite3D
+var _emote_tw: SceneTreeTween
+
+
+# эмоция: облачко над головой на пару секунд
+func show_emote(t: Texture) -> void:
+	if _emote_spr == null:
+		_emote_spr = Sprite3D.new()
+		_emote_spr.pixel_size = PIXEL
+		_emote_spr.billboard = SpatialMaterial.BILLBOARD_ENABLED
+		_emote_spr.render_priority = 6
+		_emote_spr.no_depth_test = true
+		_emote_spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		_emote_spr.layers = body.layers
+		add_child(_emote_spr)
+	var H := 94.0
+	if body.texture:
+		H = body.texture.get_height()
+	_emote_spr.texture = t
+	_emote_spr.translation = Vector3(0, (H + 38.0) * PIXEL, 0)
+	_emote_spr.modulate.a = 1.0
+	_emote_spr.visible = true
+	if _emote_tw and _emote_tw.is_valid():
+		_emote_tw.kill()
+	_emote_tw = create_tween()
+	_emote_tw.tween_property(_emote_spr, "translation:y", (H + 46.0) * PIXEL, 0.25)
+	_emote_tw.tween_interval(2.0)
+	_emote_tw.tween_property(_emote_spr, "modulate:a", 0.0, 0.4)
+
+
 func set_layers(mask: int) -> void:
-	for s in [body, apron, hat, face, headspr]:
+	for s in [body, apron, hat, face, headspr, backspr, petspr]:
 		s.layers = mask
+	if _emote_spr:
+		_emote_spr.layers = mask
 
 
 func set_look(l: Dictionary) -> void:
@@ -274,6 +339,10 @@ func _process(delta: float) -> void:
 	press_t = max(0.0, press_t - delta)
 	_refresh(false)
 	_nudge()
+	var bl := fmod(_t + float(get_instance_id() % 7), 3.7) < 0.16
+	if bl != _blink and _pet_tex.size() == 2 and petspr.visible:
+		_blink = bl
+		petspr.texture = _pet_tex[1] if bl else _pet_tex[0]
 
 
 # слои в одной плоскости с телом спорят за глубину, и тело местами просвечивает сквозь шапку
@@ -293,6 +362,9 @@ func _nudge() -> void:
 	face.translation = dl * 0.012
 	hat.translation = dl * 0.018
 	headspr.translation = dl * 0.009
+	# рюкзак сбоку — за спиной (дальше тела), спереди лямки и сзади сам рюкзак — поверх
+	backspr.translation = dl * (-0.03 if _view == "side" else 0.01)
+	petspr.translation = dl * 0.024
 
 
 func _refresh(force: bool) -> void:
@@ -367,10 +439,29 @@ func _refresh(force: bool) -> void:
 		f = ""
 	var ff: Array = fit_of(bk, view, f)
 	_place(face, f, view, flip, ff[2], cx + ff[0] * sg, H - (top + ff[1]), "center")
+	var b_id: String = look.get("back", "")
+	if not b_id in BACKS:
+		b_id = ""
+	var bf: Array = fit_of(bk, view, b_id)
+	_place(backspr, b_id, view, flip, bf[2], cx + bf[0] * sg, H - (top + bf[1]), "center")
+	backspr.render_priority = -1 if view == "side" else 2
+	var p_id: String = look.get("pet", "")
+	if not p_id in PETS:
+		p_id = ""
+	var pf: Array = fit_of(bk, view, p_id)
+	_place(petspr, p_id, view, flip, pf[2], cx + pf[0] * sg, H - (top + pf[1]), "bottom")
+	_pet_tex = []
+	if p_id != "" and view == "front" and petspr.visible:
+		var bt2 := acc_tex(race, p_id, "blink")
+		if bt2:
+			_pet_tex = [petspr.texture, bt2]
+			_blink = false
 	headspr.visible = false
 	if down != "":
 		hat.visible = false
 		face.visible = false
+		backspr.visible = false
+		petspr.visible = false
 	elif big_head:
 		_apply_big_head(bt, flip, W, H, float(hi.get("neck", top + 26)))
 
@@ -455,6 +546,19 @@ func _place(s: Sprite3D, id: String, view: String, flip: bool, sc: float, cx: fl
 
 
 # ---- 2D-превью для редактора (слои как TextureRect); масштаб подбирается, чтобы влезло всё вместе с шапкой
+static func _preview_layer(race: String, bk: String, view: String, id: String, hi: Dictionary, top: float) -> Array:
+	var t: Texture = acc_tex(race, id, view)
+	if t == null:
+		return []
+	var a: Array = fit_of(bk, view, id)
+	var sz: Vector2 = Vector2(t.get_width(), t.get_height()) * a[2]
+	var dy: float = sz.y if (id in HATS or id in PETS) else sz.y / 2.0
+	var p: Vector2 = Vector2(hi["cx"] + a[0] - sz.x / 2.0, top + a[1] - dy)
+	if a[2] == 1.0:
+		p = p.round()
+	return [t, p, a[2], Color(1, 1, 1)]
+
+
 static func preview_into(box: Control, l: Dictionary, view: String, zoom: float) -> void:
 	for ch in box.get_children():
 		ch.queue_free()
@@ -482,18 +586,24 @@ static func preview_into(box: Control, l: Dictionary, view: String, zoom: float)
 	var hat_id: String = l.get("hat", "")
 	if not hat_id in HATS:
 		hat_id = ""
-	for id in [face_id, hat_id]:
+	var back_id: String = l.get("back", "")
+	if not back_id in BACKS:
+		back_id = ""
+	var pet_id: String = l.get("pet", "")
+	if not pet_id in PETS:
+		pet_id = ""
+	if view == "side" and back_id != "":
+		# сбоку рюкзак за спиной: рисуем первым, под телом
+		var lb := _preview_layer(race, bk, view, back_id, hi, top)
+		if not lb.empty():
+			layers.push_front(lb)
+		back_id = ""
+	for id in [back_id, face_id, hat_id, pet_id]:
 		if id == "":
 			continue
-		var t: Texture = acc_tex(race, id, view)
-		if t == null:
-			continue
-		var a: Array = fit_of(bk, view, id)
-		var sz: Vector2 = Vector2(t.get_width(), t.get_height()) * a[2]
-		var p: Vector2 = Vector2(hi["cx"] + a[0] - sz.x / 2.0, top + a[1] - (sz.y if id in HATS else sz.y / 2.0))
-		if a[2] == 1.0:
-			p = p.round()
-		layers.append([t, p, a[2], Color(1, 1, 1)])
+		var L := _preview_layer(race, bk, view, id, hi, top)
+		if not L.empty():
+			layers.append(L)
 	# общий прямоугольник всех слоёв
 	var r := Rect2(Vector2.ZERO, Vector2(W, H))
 	for L in layers:
