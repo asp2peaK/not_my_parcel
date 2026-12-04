@@ -15,6 +15,8 @@ var _prev := Vector3.ZERO
 var curse := ""
 var stars = null
 var _step_t := 0.0
+var busy := ""  # "mirror" — стоит у зеркала и примеряет
+var _name := ""
 
 
 func setup(id: int, n: int) -> void:
@@ -79,8 +81,22 @@ func set_look(l: Dictionary) -> void:
 		doll.set_look(l)
 	var nick: String = l.get("nick", "")
 	if nick != "":
-		bubble_text = nick
+		_name = nick
 		set_meta("nick", nick)
+		_update_bubble()
+
+
+func set_busy(what: String) -> void:
+	busy = what
+	_update_bubble()
+	if doll and busy == "":
+		doll.press_t = 0.0
+
+
+func _update_bubble() -> void:
+	if _name == "":
+		_name = bubble_text
+	bubble_text = _name + ("\n" + tr("примеряет у зеркала") if busy == "mirror" else "")
 
 
 # напарник нажал кнопку / рычаг / табличку: рука вперёд
@@ -105,6 +121,8 @@ func set_fx(down: String, p_curse: String) -> void:
 func _process(delta: float) -> void:
 	translation = translation.linear_interpolate(_to, min(1.0, 12.0 * delta))
 	if doll:
+		if busy == "mirror":
+			doll.press_t = 0.45  # рука на зеркале, пока примеряет
 		doll.walking = translation.distance_to(_prev) > 0.6 * delta
 		if curse == "oink" and doll.walking:
 			_step_t -= delta

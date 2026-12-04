@@ -223,7 +223,7 @@ func coop() -> void:
 	# три игрока разных рас с никами
 	var looks := [{"nick": "2peaK", "race": "orc", "skin": 0, "apron": 1, "hat": "viking", "face": ""},
 		{"nick": "Maga", "race": "human", "skin": 1, "apron": 0, "hat": "headphones", "face": "glasses"},
-		{"nick": "Gobbo", "race": "goblin", "skin": 0, "apron": 3, "hat": "wizard", "face": "mustache"}]
+		{"nick": "Gobbo", "race": "goblin", "skin": 0, "apron": 3, "hat": "wizard", "face": "sunglasses"}]
 	var starts := [Vector3(-1.2, 0.0, -2.9), Vector3(0.2, 0.0, -3.2), Vector3(1.4, 0.0, -2.8)]
 	var ends := [Vector3(-0.8, 0.0, -2.5), Vector3(0.15, 0.0, -2.7), Vector3(1.0, 0.0, -2.4)]
 	for i in 3:
@@ -272,7 +272,7 @@ func mirror() -> void:
 		get_tree().quit()
 		return
 	Settings.look = {"nick": "2peaK", "race": "goblin", "skin": 0, "apron": 4, "hat": "cowboy", "face": "sunglasses"}
-	for id in ["goblin", "orc", "cowboy", "sunglasses", "crown", "wizard", "viking", "propeller", "headphones", "mustache", "glasses", "bowtie"]:
+	for id in ["goblin", "orc", "cowboy", "sunglasses", "crown", "wizard", "viking", "propeller", "headphones", "glasses", "bowtie"]:
 		if not id in Settings.owned:
 			Settings.owned.append(id)
 	m.mirror.doll.set_look(Settings.look)

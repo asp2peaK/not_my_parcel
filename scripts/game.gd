@@ -5,7 +5,7 @@ const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы о�
 const SLOTS := 5
 var slot := 1  # текущий слот сохранения 1..5
 var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
-const VERSION := "0.26"
+const VERSION := "0.27"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
@@ -283,7 +283,8 @@ func customers_total() -> int:
 	if is_tut():
 		return 3  # обучение: два честных клиента и мошенник
 	# с каждым днём клиентов больше, а смена всегда 9:00–21:00 — значит, идут чаще
-	var n := 3 + int(min(day, 25) * 0.8) + 3 * windows()
+	# v0.27: поздние смены заметно плотнее (к 30-й ~40 клиентов, а не ~23)
+	var n := 3 + int(min(day, 30) * 1.15) + 3 * windows()
 	if event == "rush":
 		n += 4
 	return n

@@ -16,7 +16,7 @@ var _scan_was := false
 func setup(p_main) -> void:
 	main = p_main
 	if Game.lvl("coffee") > 0:
-		var cm: Sprite3D = _icon_prop("up_coffee", Vector3(6.35, 0.98, -0.15), 0.42)
+		var cm: Sprite3D = _icon_prop("up_coffee", Vector3(5.35, 0.98, -0.15), 0.42)  # не на откидной доске (x > 5.7): она поднимается
 		if cm:
 			main._clickable(cm, Vector3(0.16, 0.2, 0.16), tr("[ЛКМ/E] Кофемашина: чашка кофе (15 с бега, раз за смену)"), "_drink_coffee")
 	if Game.lvl("camera") > 0:

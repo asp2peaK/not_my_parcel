@@ -138,6 +138,7 @@ const QUEUE_MAX := 5
 var shift_t := 0.0
 var next_spawn := 0.0
 var spawn_gap := 30.0
+var burst_left := 0  # сколько ещё клиентов придут подряд (наплыв)
 var queue := []  # клиенты в очереди у окна (по порядку)
 var queue_n := 0  # длина очереди для HUD (у гостя приходит от хоста)
 var customers := []
@@ -331,6 +332,10 @@ func _ready() -> void:
 	returns.name = "Returns"
 	add_child(returns)
 	returns.setup(self)
+	for a in OS.get_cmdline_args():
+		if a.begins_with("--upg="):  # тесты: включить улучшения (--upg=coffee,camera)
+			for u in a.substr(6).split(","):
+				Game.upgrades[u] = 1
 	extras = load("res://scripts/extras.gd").new()
 	add_child(extras)
 	extras.setup(self)
@@ -456,6 +461,8 @@ func _ready() -> void:
 		_lowtest()
 	if "--bbcoop" in OS.get_cmdline_args():
 		_bbcooptest()
+	if "--shotcoffee" in OS.get_cmdline_args():
+		_coffeetest()
 	if "--shotboombox" in OS.get_cmdline_args():
 		_boomboxtest()
 	if "--shotthrow" in OS.get_cmdline_args():
@@ -1501,6 +1508,13 @@ func _update_clock(delta: float) -> void:
 			if _spawn_customer():
 				# расписание на всю смену: последний приходит к ~20:45, а не раньше
 				next_spawn = max(shift_t + 3.0, 2.5 + spawned * spawn_gap + rand_range(-0.25, 0.25) * spawn_gap)
+				# наплыв: с 6-й смены иногда сразу несколько клиентов подряд, потом затишье
+				if burst_left > 0:
+					burst_left -= 1
+					next_spawn = shift_t + rand_range(2.0, 4.0)
+				elif Game.mode == "career" and Game.day >= 6 and randf() < 0.06 + Game.day * 0.004:
+					burst_left = 1 + randi() % (2 if Game.day < 15 else 4)
+					next_spawn = shift_t + rand_range(2.0, 4.0)
 			else:
 				next_spawn = shift_t + 2.0
 	elif was_open:
@@ -2076,7 +2090,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		if near and b.rejected_by != near.get_instance_id():
 			b.rejected_by = near.get_instance_id()
-			near.reject()
+			# коробка давно лежит на стойке (её никто не трогал): клиент на неё не претендует и не ругается
+			if OS.get_ticks_msec() - int(b.dropped_ms) < 4000:
+				near.reject()
 
 
 func _hits_customer(c, pos: Vector3) -> bool:
@@ -5975,9 +5991,9 @@ func _shotfix() -> void:
 		yield(get_tree().create_timer(0.4), "timeout")
 		_save(dir + "/fix_editor.png")
 		var k := 0
-		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "mustache"},
+		for lk in [{"race": "human", "hat": "chef", "face": "glasses"}, {"race": "goblin", "hat": "propeller", "face": "sunglasses"},
 				{"race": "orc", "hat": "wizard", "face": "sunglasses"}, {"race": "orc", "hat": "viking", "face": "bowtie"},
-				{"race": "human", "hat": "mouse_ears", "face": "mustache"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
+				{"race": "human", "hat": "mouse_ears", "face": "sunglasses"}, {"race": "goblin", "hat": "viking", "face": "glasses"}]:
 			for key in lk:
 				mirror.edit[key] = lk[key]
 			mirror.view_i = k % 3
@@ -6436,13 +6452,13 @@ func _fittest() -> void:
 		Settings.owned.append(r)
 	mirror.open()
 	var k := 0
-	var looks := [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "mustache"], ["crown", "glasses"], ["cowboy", "bowtie"]]
+	var looks := [["postal", "glasses"], ["wizard", "sunglasses"], ["viking", "hearts"], ["crown", "glasses"], ["cowboy", "bowtie"]]
 	if "--new24" in OS.get_cmdline_args():
 		# v0.24: новые шапки и очки, все расы и все ракурсы (3 ракурса подряд на каждую пару)
-		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "monocle"], ["beret", "glasses3d"], ["straw", "monocle"], ["mushroom", "hearts"]]
+		looks = [["tophat", "hearts"], ["fez", "stars"], ["party", "sunglasses"], ["beret", "glasses3d"], ["straw", "glasses"], ["mushroom", "hearts"]]
 	if "--girls" in OS.get_cmdline_args():
 		# v0.25: девушки во всех ракурсах со старыми и новыми вещами
-		looks = [["", ""], ["postal", "glasses"], ["crown", "sunglasses"], ["cowboy", "bowtie"], ["tophat", "hearts"], ["beanie", "mustache"]]
+		looks = [["", ""], ["postal", "glasses"], ["crown", "sunglasses"], ["cowboy", "bowtie"], ["tophat", "hearts"], ["beanie", "stars"]]
 		mirror.edit["gender"] = "f"
 	for lk in looks:
 		for r in ["human", "goblin", "orc"]:
@@ -6499,6 +6515,13 @@ remote func net_look(l: Dictionary) -> void:
 	var av = _avatar(id)
 	if av.has_method("set_look"):
 		av.set_look(l)
+
+
+# напарник открыл зеркало ("mirror") или закрыл ("")
+remote func net_busy(what: String) -> void:
+	var av = avatars.get(get_tree().get_rpc_sender_id())
+	if av and av.has_method("set_busy"):
+		av.set_busy(what)
 
 
 func _send_look_later() -> void:
@@ -7487,6 +7510,22 @@ remote func net_mods_warn(host_list: Array) -> void:
 	_flash(t, 5.0)
 
 
+func _coffeetest() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	_aim_at(Vector3(5.35, 1.1, -0.15), Vector3(3.5, 0.05, -1.6))
+	_set_hatch(true)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/coffee1.png")
+	_aim_at(Vector3(-5.2, 1.0, -0.15), Vector3(-3.6, 0.05, -1.6))
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/left1.png")
+	_aim_at(Vector3(5.35, 1.1, -0.15), Vector3(4.5, 0.05, 1.5))
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/coffee2.png")
+	get_tree().quit()
+
+
 func _boomboxtest() -> void:
 	var dir := OS.get_environment("SHOT_DIR")
 	yield(get_tree().create_timer(1.5), "timeout")
@@ -7495,11 +7534,37 @@ func _boomboxtest() -> void:
 	if bb == null:
 		get_tree().quit()
 		return
+	if bb.prop == null:
+		bb._on_level(self)  # запуск сразу с main.tscn: мод стартовал позже сигнала
 	print("BB tracks=", bb.tracks.size(), " prop=", bb.prop != null)
-	_aim_at(bb.prop.global_transform.origin, Vector3(bb.prop.global_transform.origin.x + 1.0, 0.0, -1.7))
-	bb._press(null)
+	var o: Vector3 = bb.prop.global_transform.origin
+	print("BB at ", o, " root ", bb.prop.get_parent().global_transform.origin)
+	for fr in [Vector3(o.x + 1.0, 0.0, -1.7), Vector3(o.x, 0.0, o.z - 1.2), Vector3(o.x, 0.0, o.z + 1.2), Vector3(o.x + 1.5, 0.0, o.z)]:
+		_aim_at(o, fr)
+		yield(get_tree(), "physics_frame")
+		yield(get_tree(), "physics_frame")
+		var th = player.looked_thing()
+		var hit = player.ray.get_collider() if player.ray.is_colliding() else null
+		print("BB from ", fr, " look=", th.get_meta("look") if th else "-", " hit=", hit, " ", hit.get_parent().name if hit else "", " pt=", player.ray.get_collision_point() if hit else Vector3())
+	_aim_at(o, Vector3(o.x + 1.0, 0.0, -1.7))
+	yield(get_tree(), "physics_frame")
+	yield(get_tree(), "physics_frame")
+	print("BB phase=", Game.phase, " ui_block=", ui_block, " mouse=", Input.get_mouse_mode())
+	var ev := InputEventKey.new()
+	ev.physical_scancode = int(Settings.keys["interact"])
+	ev.scancode = ev.physical_scancode
+	ev.pressed = true
+	get_tree().input_event(ev)
+	yield(get_tree(), "idle_frame")
+	var ev2 := ev.duplicate()
+	ev2.pressed = false
+	get_tree().input_event(ev2)
+	yield(get_tree().create_timer(0.3), "timeout")
+	print("BB after E key: cur=", bb.cur_name)
+	if bb.cur_name == "":
+		player.press_thing()
 	yield(get_tree().create_timer(1.0), "timeout")
-	print("BB playing=", bb.player.playing, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
+	print("BB playing=", bb.player.playing, " pos=", bb.player.get_playback_position(), " bus=", bb.player.bus, " vol=", bb.player.volume_db, " stream=", bb.player.stream, " len=", bb.player.stream.get_length() if bb.player.stream else -1.0, " cur=", bb.cur_name, " music_muted=", AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")))
 	_save(dir + "/boombox_on.png")
 	bb._press(null)
 	yield(get_tree().create_timer(0.3), "timeout")

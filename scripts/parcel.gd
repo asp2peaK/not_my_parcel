@@ -8,7 +8,8 @@ signal melted(parcel)
 var code := ""
 var cursed := false
 var box_type := "normal"
-var held := false
+var held := false setget _set_held
+var dropped_ms := 0  # когда последний раз выпустили из рук (клиенты реагируют только на свежие)
 var delivered := false
 var size := Vector3(0.5, 0.4, 0.5)
 var home := Vector3.ZERO
@@ -176,3 +177,9 @@ func on_grabbed() -> void:
 		remove_meta("tossed")
 	if box_type == "timer" and fuse < 0.0:
 		fuse = 35.0
+
+
+func _set_held(v: bool) -> void:
+	if held and not v:
+		dropped_ms = OS.get_ticks_msec()
+	held = v

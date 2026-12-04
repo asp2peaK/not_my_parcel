@@ -133,7 +133,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif place_p and held:
 		release(false)
 	elif inter_p:
-		if looked_thing():
+		# с коробкой в руках E по надписи без действия (лоток возвратов и т.п.) — просто положить туда
+		if looked_thing() and (looked_thing().has_meta("press") or not held):
 			press_thing()
 		elif can_grab_more() and looked_parcel():
 			try_grab()
