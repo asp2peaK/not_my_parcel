@@ -430,6 +430,8 @@ func _ready() -> void:
 		_test5()
 	if "--test6" in OS.get_cmdline_args():
 		_test6()
+	if "--shotsafe" in OS.get_cmdline_args():
+		_safetest()
 	if "--test7" in OS.get_cmdline_args():
 		_test7()
 	if "--test8" in OS.get_cmdline_args():
@@ -4671,8 +4673,10 @@ func _build_safe() -> void:
 		var b := _clickable(dg, Vector3(0.06, 0.06, 0.03), "", "_safe_dial")
 		b.set_meta("idx", k)
 		safe_digits.append(dg)
-	# ручка перестановки чуть меньше корпуса, чтобы колёсики кода кликались первыми
-	_move_handle(sf, Vector3(0.33, 0.39, 0.27), 0.4)
+	# ручка перестановки чуть БОЛЬШЕ корпуса (иначе луч упирался в корпус и сейф не брался),
+	# но спереди тоньше колёсиков: они торчат дальше и кликаются первыми
+	var mh_ext := Vector3(W / 2 + 0.02, H / 2 + 0.01, D / 2 + 0.008)
+	_move_handle(sf, mh_ext, H / 2)
 	_update_safe_looks()
 
 
@@ -5388,6 +5392,19 @@ func _test5() -> void:
 	_open_laptop(null)
 	yield(get_tree().create_timer(0.5), "timeout")
 	_save(dir + "/t5_shop.png")
+	get_tree().quit()
+
+
+func _safetest() -> void:
+	# сейф: из закрытой фазы наводимся на бок и на дверцу, смотрим подсказку
+	yield(get_tree().create_timer(2.0), "timeout")
+	var sp: Vector3 = safe_root.global_transform.origin
+	for off in [Vector3(1.2, 0, 0), Vector3(-1.2, 0, 0), Vector3(0, 0, 1.2), Vector3(0, 0, -1.2)]:
+		player.global_transform.origin = sp + off + Vector3(0, 0.05, 0)
+		player.look_at(Vector3(sp.x, player.global_transform.origin.y, sp.z), Vector3.UP)
+		player.cam.rotation.x = -0.75
+		yield(get_tree().create_timer(0.4), "timeout")
+		print("safe from ", off, ": ", hud_hint.text)
 	get_tree().quit()
 
 
