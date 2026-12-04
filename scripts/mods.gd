@@ -42,6 +42,7 @@ const COSMETIC_SHA := ["4eb4f318572c6f3f51c736b155ec466378d970d10c97c603681f8914
 
 
 func _enter_tree() -> void:
+	_migrate_old_dir()
 	if _cfg.load(CFG) == OK:
 		var st = _cfg.get_value("mods", "states", {})
 		states = st if typeof(st) == TYPE_DICTIONARY else {}
@@ -114,6 +115,18 @@ func _install_bundled() -> void:
 	if changed:
 		_cfg.set_value("mods", "installed", done)
 		_cfg.save(CFG)
+
+
+# 0.28.2: папка в AppData теперь NotMyParcel (была punkt_vydachi). Один раз копируем старую,
+# если новая пустая. Старая остаётся, её можно удалить руками.
+func _migrate_old_dir() -> void:
+	var now := OS.get_user_data_dir()
+	var old := now.get_base_dir().plus_file("punkt_vydachi")
+	var d := Directory.new()
+	if not d.dir_exists(old) or d.dir_exists(now.plus_file("mods")) or File.new().file_exists(now.plus_file("save.json")):
+		return
+	_copy_tree(old, now)
+	print("Moved user data from ", old, " to ", now)
 
 
 func _copy_tree(src: String, dst: String) -> void:

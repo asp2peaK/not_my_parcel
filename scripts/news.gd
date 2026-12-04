@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.28.2", "Папка на английском",
+		"- Папка игры в AppData теперь называется NotMyParcel. Сохранения, настройки, моды и подгонка один раз переносятся из старой папки punkt_vydachi, её потом можно удалить.",
+		"English folder name",
+		"- The game folder in AppData is now called NotMyParcel. Saves, settings, mods and fit are copied once from the old punkt_vydachi folder, you can delete it afterwards."],
 	["0.28.1", "Крылья",
 		"- В строке «Спина» появились крылья: летучей мыши, феи, дракона и ангела. Подгоняются кнопкой «Подгонка», как рюкзаки.",
 		"Wings",
