@@ -6326,12 +6326,17 @@ func _presstest() -> void:
 
 func _looktest() -> void:
 	var dir := OS.get_environment("SHOT_DIR")
+	if OS.get_environment("WIN") != "":
+		var wh: PoolStringArray = OS.get_environment("WIN").split("x")
+		OS.window_size = Vector2(int(wh[0]), int(wh[1]))
+	if OS.get_environment("NOPET") != "":
+		Settings.owned.erase("pet_rat")
 	var race := "human"
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--race="):
 			race = a.substr(7)
 	var back := OS.get_environment("BACK") if OS.get_environment("BACK") != "" else "bag_hike"
-	for it in ["bag_hike", "bag_bunny", "pet_rat", "pet_dragon", "crown", back]:
+	for it in ["bag_hike", "bag_bunny", "pet_dragon", "crown", back] + ([] if OS.get_environment("NOPET") != "" else ["pet_rat"]):
 		if not it in Settings.owned:
 			Settings.owned.append(it)
 	Settings.look = {"nick": "Test", "race": race.trim_suffix("_f"), "gender": "f" if race.ends_with("_f") else "m", "skin": 0,

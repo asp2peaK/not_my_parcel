@@ -192,6 +192,19 @@ func _set_vis_layers(n: Node, l: int) -> void:
 
 
 # ---------------------------------------------------------------- редактор
+# окно всегда целиком на экране: если не влезает (маленькое окно, длинные строки, подгонка) — уменьшаем
+func _fit_panel(_a = null) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var scr: Vector2 = panel.get_viewport_rect().size
+	var sz: Vector2 = panel.rect_size
+	if sz.x < 1 or sz.y < 1:
+		return
+	var k: float = min(1.0, min((scr.x - 8.0) / sz.x, (scr.y - 8.0) / sz.y))
+	panel.rect_scale = Vector2(k, k)
+	panel.rect_position = ((scr - sz * k) / 2.0).floor()
+
+
 func open() -> void:
 	saved = Settings.look.duplicate()
 	edit = Settings.look.duplicate()
@@ -209,6 +222,9 @@ func open() -> void:
 	panel.rect_position = Vector2(40, 4)
 	panel.rect_min_size = Vector2(420, 300)
 	panel.set_meta("keep", true)  # редактор видно и в трейлере
+	panel.connect("resized", self, "_fit_panel")
+	if not get_viewport().is_connected("size_changed", self, "_fit_panel"):
+		get_viewport().connect("size_changed", self, "_fit_panel")
 	main.pause_panel.get_parent().add_child(panel)
 	var font: Font = main.font_big.duplicate()
 	if font is DynamicFont:
@@ -310,6 +326,7 @@ func open() -> void:
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_refresh()
+	call_deferred("_fit_panel")
 
 
 # ---- редактор посадки: двигает надетую вещь для текущей расы и ракурса, пишет user://fit_user.json
