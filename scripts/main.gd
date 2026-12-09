@@ -409,6 +409,10 @@ func _ready() -> void:
 		_rejoin_test()
 	if "--cooptest" in OS.get_cmdline_args():
 		_coop_test()
+	if "--ordertest" in OS.get_cmdline_args():
+		_order_test()
+	if "--uicheck" in OS.get_cmdline_args():
+		_ui_check()
 	if "--raretest29" in OS.get_cmdline_args():
 		_rare_coop_test()
 	if "--cagetest29" in OS.get_cmdline_args():
@@ -981,7 +985,8 @@ func letter_color(li: int) -> Color:
 	var ci = Game.letter_colors.get(str(li))
 	if ci != null and Game.lvl("paints") > 0:
 		return PAINT_COLORS[int(ci) % PAINT_COLORS.size()]
-	return LETTER_COLORS[li]
+	# 0.30: таблички сами не красят стеллажи — цвет только от «Красок», по выбору игрока
+	return Color(0.5, 0.5, 0.5)
 
 
 func _paint_section(b) -> void:
@@ -992,7 +997,7 @@ func _paint_section(b) -> void:
 		return
 	var li := int(b.get_meta("letter"))
 	var cur: Color = letter_color(li)
-	var ci := 0
+	var ci := -1
 	for k in PAINT_COLORS.size():
 		if PAINT_COLORS[k].is_equal_approx(cur):
 			ci = k
@@ -2284,6 +2289,18 @@ func _on_parcel_exploded(p) -> void:
 func _on_parcel_cracked(p) -> void:
 	if p.cracks == 1:
 		_flash(tr("Хрусь! Хрупкая посылка треснула..."), 2.0)
+	if Net.active and Net.is_host:
+		rpc("net_crack", p.code, p.cracks)
+
+
+remote func net_crack(code: String, n: int) -> void:
+	if get_tree().get_rpc_sender_id() != 1:
+		return
+	var p = _parcel_by_code(code)
+	if p and p.cracks < n:
+		p.cracks = n
+		p._add_crack()
+		Sfx.play_at("crack", p.global_transform.origin, 0.1, 2.0)
 
 
 func _toss_back(b) -> void:
@@ -3036,7 +3053,7 @@ func _update_tutorial() -> void:
 		10:
 			t = tr("ОБУЧЕНИЕ: пункт пока ЗАКРЫТ, клиентов нет. Чтобы начать смену, подойди к табличке «CLOSED» над стойкой (жёлтая стрелка) и кликни по ней (ЛКМ или E).")
 		11:
-			t = tr("Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохранить и выйти. Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).")
+			t = tr("Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохраниться (выйти — через ESC). Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).")
 		0:
 			t = tr("ОБУЧЕНИЕ: пункт открыт! Клиенты приходят сами, звонить не надо (звонок на стойке — позвать следующего быстрее). Первый уже идёт...")
 		1:
@@ -3081,6 +3098,54 @@ func _set_paused(on: bool) -> void:
 	if Net.active and Net.is_host:
 		drop_wait = false
 		rpc("net_pause", on)
+
+
+# 0.30: строка магазина переносит длинное описание на новые строки, а не обрезает его
+func _wrap_row(b: Button, f: Font) -> void:
+	var txt := b.text
+	b.text = ""
+	b.align = Button.ALIGN_LEFT
+	var ix := 8.0
+	var ic: TextureRect = null
+	if b.icon:
+		ic = TextureRect.new()
+		ic.texture = b.icon
+		ic.expand = true
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.rect_size = Vector2(26, 26)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if b.disabled:
+			ic.modulate = Color(1, 1, 1, 0.6)
+		b.icon = null
+		b.add_child(ic)
+		ix = 38.0
+	var w: float = 516.0 - ix - 10.0
+	var l := Label.new()
+	l.text = txt
+	l.autowrap = true
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_font_override("font", f)
+	var col: Color = b.get_color("font_color_disabled" if b.disabled else "font_color")
+	l.add_color_override("font_color", col)
+	l.rect_position = Vector2(ix, 3)
+	l.rect_size = Vector2(w, 0)
+	var lines := 0
+	for para in txt.split("\n"):
+		lines += 1
+		var cur := ""
+		for wd in para.split(" "):
+			var t: String = wd if cur == "" else cur + " " + wd
+			if cur != "" and f.get_string_size(t).x > w - 2.0:
+				lines += 1
+				cur = wd
+			else:
+				cur = t
+	var h: float = lines * (f.get_height() + 1.0) + 6.0
+	l.rect_size.y = h - 6.0
+	b.add_child(l)
+	b.rect_min_size = Vector2(516, max(34.0, h))
+	if ic:
+		ic.rect_position = Vector2(6, (max(34.0, h) - 26.0) / 2.0)
 
 
 func _button(parent: Control, text: String, target: String, args := []) -> Button:
@@ -3234,15 +3299,13 @@ func _refresh_shop() -> void:
 			txt = tr("%s  ур.%d/%d  %d мон.\n%s") % [tr(u[0]), lv, u[2], pr, tr(u[1])]
 		var b := _button(grid, txt, "_buy", [id])
 		b.add_font_override("font", fsm)
-		b.rect_min_size = Vector2(516, 34)
-		b.clip_text = true
 		var ip: String = "res://assets/ui/up_%s.png" % id
 		if not ResourceLoader.exists(ip) and id.begins_with("wing"):
 			ip = "res://assets/ui/up_expand.png"  # пока нет своих значков (лист 77)
 		if ResourceLoader.exists(ip):
 			b.icon = load(ip)
 		b.disabled = pr < 0 or Game.bank < pr or why != ""
-		b.align = Button.ALIGN_LEFT
+		_wrap_row(b, fsm)
 	_shop_bottom()
 
 
@@ -3325,7 +3388,6 @@ func _shop_bottom() -> void:
 	row.alignment = BoxContainer.ALIGN_CENTER
 	shop_box.add_child(row)
 	_button(row, tr("Закрыть ноутбук"), "_close_laptop")
-	_button(row, tr("Сохранить и в меню"), "_to_menu")
 
 
 func _shop_tab(t: String) -> void:
@@ -3362,13 +3424,11 @@ func _refresh_decor_shop() -> void:
 			can = Game.bank >= dc[0] and Game.tokens >= dc[1]
 		var b := _button(grid, txt, "_buy_decor", [id])
 		b.add_font_override("font", fsm)
-		b.rect_min_size = Vector2(516, 34)
-		b.clip_text = true
-		b.align = Button.ALIGN_LEFT
 		var ip: String = "res://assets/decor/icon_%s.png" % id
 		if ResourceLoader.exists(ip):
 			b.icon = load(ip)
 		b.disabled = not can
+		_wrap_row(b, fsm)
 	_shop_bottom()
 
 
@@ -3843,7 +3903,7 @@ func _build_closed_props() -> void:
 	var cot: Sprite3D = _adopt(cr, prop("cot", Vector3.ZERO, 0, 1.1))
 	cot.double_sided = true  # сзади тоже видно, а не пустота
 	_adopt(cr, solid(Vector3(1.85, 0.62, 0.68), Vector3(0, 0.31, 0), null))
-	var sb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: поспать до утра (после смены) или сохраниться и выйти"), "_sleep")
+	var sb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: поспать до утра (после смены) или прилечь и сохраниться"), "_sleep")
 	sb.translation = Vector3(0.5, 0.32, 0)
 	var mb := _clickable(cr, Vector3(0.45, 0.32, 0.4), tr("[ЛКМ/E] Раскладушка: переставить (пока пункт закрыт)"), "_pick_decor")
 	mb.translation = Vector3(-0.5, 0.32, 0)
@@ -4002,11 +4062,23 @@ func _sleep(_b) -> void:
 	if is_open:
 		_flash(tr("Спать на работе нельзя! Только когда пункт закрыт."), 1.5)
 		return
-	if Net.active:
-		_flash(tr("В коопе выйти можно через паузу (ESC)."), 1.8)
-		return
+	# 0.30: утром раскладушка не выкидывает в меню (выход — через ESC): просто прилёг и встал
 	Game.save_game()
-	_to_menu()
+	var lay := CanvasLayer.new()
+	lay.layer = 15
+	add_child(lay)
+	var dark := ColorRect.new()
+	dark.color = Color(0, 0, 0, 0)
+	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dark.rect_position = Vector2(-4000, -4000)
+	dark.rect_size = Vector2(9000, 9000)
+	lay.add_child(dark)
+	var tw := create_tween()
+	tw.tween_property(dark, "color:a", 0.9, 0.5)
+	tw.tween_interval(0.6)
+	tw.tween_property(dark, "color:a", 0.0, 0.6)
+	tw.tween_callback(lay, "queue_free")
+	_flash(tr("Прилёг на минутку... Сохранено. Пункт сам себя не откроет: переверни табличку."), 2.5)
 
 
 func _read_board(_b) -> void:
@@ -4057,8 +4129,18 @@ func _ring_desk(b) -> void:
 					_flash(tr("Пи?.. Мышка прячется, пока пункт открыт. Позвони так, когда закроешь."), 3.0)
 	if not is_open or shift_over or net_client():
 		return
-	if not clock_mode() and customers.size() < Game.max_at_once() and spawned < total_customers:
+	if spawned >= total_customers:
+		_flash(tr("Сегодня больше никого не ждём."), 1.5)
+		return
+	if not clock_mode() and customers.size() < Game.max_at_once():
 		_spawn_customer()
+	elif clock_mode():
+		# 0.30: по часам звонок зовёт следующего раньше расписания (раньше в режиме часов он молчал)
+		if customers.size() >= Game.max_at_once() + 2:
+			_flash(tr("Все окна заняты, очередь и так есть."), 1.5)
+		elif next_spawn - shift_t > 1.5:
+			next_spawn = shift_t + 1.0
+			_flash(tr("Динь! Следующий клиент уже идёт."), 1.2)
 
 
 const ANY_DECOR := ["gumball", "plant1", "plant2", "plant3"]  # и на пол, и на стойку/стол
@@ -5590,6 +5672,14 @@ func _test3() -> void:
 	fr.linear_velocity = Vector3(0, -6, 0)
 	yield(get_tree().create_timer(0.6), "timeout")
 	print("cracks=", fr.cracks)
+	if fr.cracks == 0:
+		fr.cracks = 2
+		fr._add_crack()
+	player.global_transform.origin = fr.global_transform.origin + Vector3(0, 0, 1.2)
+	player.rotation.y = 0
+	player.cam.rotation.x = -0.6
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(dir + "/crack.png")
 	var c = waiting()[0]
 	c.order = fr.code
 	fr.global_transform.origin = Vector3(c.global_transform.origin.x, 1.3, 0)
@@ -7552,11 +7642,21 @@ func _ret_test() -> void:
 		return
 	var p = c.get_meta("ret_box")
 	print("RET order=", c.order, " dmg=", p.get_meta("dmg") if p.has_meta("dmg") else "")
+	for k in 6:
+		yield(get_tree().create_timer(0.5), "timeout")
+		print("RET y=", p.global_transform.origin, " sleep=", p.sleeping, " cust=", c.global_transform.origin)
 	player.global_transform.origin = Vector3(c.global_transform.origin.x, 0.05, -1.2)
 	player.rotation.y = PI
 	player.cam.rotation.x = -0.45
 	yield(get_tree().create_timer(1.0), "timeout")
 	_save(dir + "/ret_counter.png")
+	var q = parcels[0] if parcels[0] != p else parcels[1]
+	for x in [-5.6, -5.2, -4.8, -4.4]:
+		q.global_transform.origin = Vector3(x, 1.4, -0.15)
+		q.linear_velocity = Vector3.ZERO
+		q.sleeping = false
+		yield(get_tree().create_timer(1.2), "timeout")
+		print("RET drop x=", x, " -> ", q.global_transform.origin)
 	# кладём коробку в лоток
 	p.global_transform.origin = returns.TRAY_POS + Vector3(0, 0.4, 0)
 	p.linear_velocity = Vector3.ZERO
@@ -8159,4 +8259,139 @@ func _cage_test29() -> void:
 	player.release(false)
 	yield(get_tree().create_timer(1.5), "timeout")
 	print("CAGE put back inside=", cp in cage_area.get_overlapping_bodies(), " p=", cp.global_transform.origin)
+	get_tree().quit()
+
+
+# 0.30: проверка, что все окна влезают в экран (WIN=ШxВ, LANG через --lang=)
+func _ui_over(tag: String) -> void:
+	var vr: Rect2 = get_viewport().get_visible_rect()
+	var bad := 0
+	for n in _ui_walk(get_tree().root, []):
+		var r: Rect2 = n.get_global_rect()
+		var sc: Vector2 = n.get_global_transform().get_scale()
+		r.size *= sc
+		if r.size.x > 2500 or r.size.y > 2500 or r.size.x < 2 or r.size.y < 2:
+			continue
+		if n is Label and n.clip_text and n.text != "":
+			var fnt: Font = n.get_font("font")
+			var w: float = 0.0
+			for ln in n.text.split("\n"):
+				w = max(w, fnt.get_string_size(ln).x)
+			if w > n.rect_size.x + 1:
+				bad += 1
+				if bad <= 30:
+					print("UICLIP ", tag, " w=", int(w), "/", int(n.rect_size.x), " '", n.text.substr(0, 60).replace("\n", " | "), "'")
+		if "Fun" in str(n.get_path()):
+			continue
+		if r.position.x < vr.position.x - 1 or r.position.y < vr.position.y - 1 or r.end.x > vr.end.x + 1 or r.end.y > vr.end.y + 1:
+			bad += 1
+			if bad <= 30:
+				var tx := ""
+				if n.get("text") != null:
+					tx = str(n.text).substr(0, 40)
+				print("UIOVER ", tag, " ", n.get_class(), " ", r, " '", tx, "' ", n.get_path())
+	print("UICHECK ", tag, " vp=", vr.size, " over=", bad)
+
+
+func _ui_walk(n: Node, out: Array) -> Array:
+	for c in n.get_children():
+		if c is CanvasItem and not c.is_visible_in_tree():
+			continue
+		if c is Control:
+			out.append(c)
+			if c.rect_clip_content or c is ScrollContainer:
+				continue
+		_ui_walk(c, out)
+	return out
+
+
+func _ui_check() -> void:
+	if OS.get_environment("FS") != "":
+		var wh2: PoolStringArray = OS.get_environment("FS").split("x")
+		Settings.fullscreen = true
+		Settings.sharp = true
+		Settings.res = Vector2(int(wh2[0]), int(wh2[1]))
+		Settings.apply()
+		yield(get_tree().create_timer(1.0), "timeout")
+		OS.window_size = OS.get_screen_size()
+		yield(get_tree().create_timer(1.0), "timeout")
+		print("FSCHECK screen=", OS.get_screen_size(), " win=", OS.window_size, " vp=", get_viewport().size, " vis=", get_viewport().get_visible_rect().size)
+		_open_laptop(null)
+		yield(get_tree().create_timer(0.5), "timeout")
+		_ui_over("fs_shop")
+		_save(OS.get_environment("SHOT_DIR") + "/fs_shop.png")
+		Settings.fullscreen = false
+		Settings.res = Vector2.ZERO
+		Settings.save_cfg()
+		get_tree().quit()
+		return
+	if OS.get_environment("WIN") != "":
+		var wh: PoolStringArray = OS.get_environment("WIN").split("x")
+		OS.window_size = Vector2(int(wh[0]), int(wh[1]))
+	yield(get_tree().create_timer(3.0), "timeout")
+	_ui_over("hud")
+	if "--crack" in OS.get_cmdline_args():
+		var cp = parcels[0]
+		cp.mode = RigidBody.MODE_KINEMATIC
+		cp.global_transform.origin = player.global_transform.origin + Vector3(0, 1.0, -0.9).rotated(Vector3.UP, player.rotation.y)
+		cp.cracks = 2
+		cp._add_crack()
+		cp._add_crack()
+		player.cam.rotation.x = -0.4
+		yield(get_tree().create_timer(0.5), "timeout")
+		_save(OS.get_environment("SHOT_DIR") + "/crack.png")
+		get_tree().quit()
+		return
+	Game.last_reviews = ["★★★★★ Дракончик: «Даже огнём дышать не пришлось! Пять звёздочек!»", "★☆☆☆☆ Призрак: «Тут что-то взорвалось. Я и так мёртвый, но всё равно испугался.»", "★★★★★ Гоблин: «Всё быстро, ничего не украли. Даже обидно. Пять!»", "★★☆☆☆ Гном: «Коробка меня укусила. Сказали, это мимик. Мне от этого не легче.»"]
+	_read_board(null)
+	yield(get_tree().create_timer(0.8), "timeout")
+	_ui_over("board")
+	_save(OS.get_environment("SHOT_DIR") + "/ui_board.png")
+	hud_panel.visible = false
+	if not is_open:
+		_open_laptop(null)
+		yield(get_tree().create_timer(0.5), "timeout")
+		_ui_over("shop")
+		_save(OS.get_environment("SHOT_DIR") + "/ui_shop.png")
+		for t in ["decor"]:
+			shop_tab = t
+			_refresh_shop()
+			yield(get_tree().create_timer(0.3), "timeout")
+			_ui_over("shop_" + t)
+		shop_panel.visible = false
+	_set_paused(true)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_ui_over("pause")
+	_open_settings()
+	yield(get_tree().create_timer(0.5), "timeout")
+	_ui_over("settings")
+	for n in pause_panel.get_parent().get_children():
+		if n.has_method("_open_keys"):
+			n._open_keys()
+			yield(get_tree().create_timer(0.5), "timeout")
+			_ui_over("keys")
+			_save(OS.get_environment("SHOT_DIR") + "/ui_keys.png")
+			n.queue_free()
+	_set_paused(false)
+	yield(get_tree().create_timer(0.3), "timeout")
+	_open_mirror(null)
+	yield(get_tree().create_timer(0.8), "timeout")
+	_ui_over("mirror")
+	get_tree().quit()
+
+
+func _order_test() -> void:
+	yield(get_tree().create_timer(2.0), "timeout")
+	if not is_open:
+		_flip_sign(null)
+	for k in 12:
+		yield(get_tree().create_timer(2.0), "timeout")
+		var st := []
+		for c in customers:
+			if is_instance_valid(c):
+				st.append(c.state)
+		print("ORDER t=", k, " states=", st, " hud='", hud_order.text, "' vis=", hud_order.is_visible_in_tree())
+		if hud_order.text != "":
+			_save(OS.get_environment("SHOT_DIR") + "/order.png")
+			break
 	get_tree().quit()

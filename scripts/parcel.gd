@@ -151,9 +151,56 @@ func _on_body_entered(_body) -> void:
 		cracks += 1
 		_mat.albedo_color = Color(0.85, 0.8, 0.75).darkened(0.12 * cracks)
 		Sfx.play_at("crack", global_transform.origin, 0.1, 2.0)
+		if cracks <= 3:
+			_add_crack()
 		emit_signal("cracked", self)
 	var vol := linear2db(clamp(_last_speed / 7.0, 0.15, 1.0))
 	Sfx.play_at("thud%d" % (randi() % 3 + 1), global_transform.origin, 0.15, vol + 4.0)
+
+
+# 0.30: трещина видна на коробке: рисунок трещин на трёх гранях (с каждым ударом — новые)
+static func _crack_tex(seed_n: int) -> Texture:
+	var img := Image.new()
+	img.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	img.lock()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1000 + seed_n
+	for branch in 3:
+		var p := Vector2(32, 32) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
+		var ang := rng.randf() * TAU
+		for step in 34:
+			ang += rng.randf_range(-0.7, 0.7)
+			p += Vector2(cos(ang), sin(ang)) * 1.3
+			if p.x < 1 or p.y < 1 or p.x > 60 or p.y > 60:
+				break
+			var w := 2 if step > 12 else 3
+			for dx in w:
+				for dy in w:
+					img.set_pixel(int(p.x) + dx, int(p.y) + dy, Color(0.13, 0.08, 0.05, 1))
+			if rng.randf() < 0.12:
+				ang += rng.randf_range(-1.2, 1.2)
+	img.unlock()
+	var t := ImageTexture.new()
+	t.create_from_image(img, 0)
+	return t
+
+
+func _add_crack() -> void:
+	var t: Texture = _crack_tex(cracks)
+	for face in [[Vector3(0, size.y / 2.0 + 0.004, 0), Vector3(-90, 0, 0), Vector2(size.x, size.z)],
+			[Vector3(0, 0, size.z / 2.0 + 0.004), Vector3(0, 0, 0), Vector2(size.x, size.y)],
+			[Vector3(0, 0, -size.z / 2.0 - 0.004), Vector3(0, 180, 0), Vector2(size.x, size.y)],
+			[Vector3(size.x / 2.0 + 0.004, 0, 0), Vector3(0, 90, 0), Vector2(size.z, size.y)],
+			[Vector3(-size.x / 2.0 - 0.004, 0, 0), Vector3(0, -90, 0), Vector2(size.z, size.y)]]:
+		var s := Sprite3D.new()
+		s.texture = t
+		s.pixel_size = 0.8 * min(face[2].x, face[2].y) / 64.0
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		s.translation = face[0] + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.0
+		s.rotation_degrees = face[1]
+		s.rotate_object_local(Vector3.FORWARD, randf() * TAU)
+		add_child(s)
 
 
 func set_highlight(on: bool) -> void:

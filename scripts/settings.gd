@@ -200,8 +200,15 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear2db(max(sfx, 0.001)))
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), sfx <= 0.01)
 	OS.vsync_enabled = vsync
-	get_tree().set_screen_stretch(SceneTree.STRETCH_MODE_2D if sharp else SceneTree.STRETCH_MODE_VIEWPORT,
-		SceneTree.STRETCH_ASPECT_EXPAND if aspect == "auto" else SceneTree.STRETCH_ASPECT_KEEP, Vector2(640, 360))
+	# 0.30: в полноэкранном режиме разрешение — это размер картинки (меньше — быстрее, но мягче),
+	# экран растягивает её на себя; интерфейс при этом остаётся в своих 640x360
+	_render_res = fs_render_res()
+	if _render_res != Vector2.ZERO:
+		get_tree().set_screen_stretch(SceneTree.STRETCH_MODE_VIEWPORT,
+			SceneTree.STRETCH_ASPECT_EXPAND if aspect == "auto" else SceneTree.STRETCH_ASPECT_KEEP, _render_res)
+	else:
+		get_tree().set_screen_stretch(SceneTree.STRETCH_MODE_2D if sharp else SceneTree.STRETCH_MODE_VIEWPORT,
+			SceneTree.STRETCH_ASPECT_EXPAND if aspect == "auto" else SceneTree.STRETCH_ASPECT_KEEP, Vector2(640, 360))
 	# кадры: при вертикальной синхронизации их держит монитор, без неё — наш предел
 	if fps_cap == 0:
 		Engine.target_fps = 0 if vsync else monitor_hz()
@@ -231,6 +238,38 @@ func apply() -> void:
 				OS.window_maximized = false
 				OS.window_size = want
 				OS.center_window()
+
+
+var _render_res := Vector2.ZERO
+var _in_override := false
+
+
+func fs_render_res() -> Vector2:
+	if fullscreen and sharp and res != Vector2.ZERO:
+		return res
+	return Vector2.ZERO
+
+
+# картинка рендерится в _render_res, а интерфейс по-прежнему думает, что экран ~640x360
+func _ui_override() -> void:
+	if _render_res == Vector2.ZERO or _in_override:
+		return
+	var vp := get_viewport()
+	var sz: Vector2 = vp.size
+	if sz.x < 1 or sz.y < 1:
+		return
+	var r: float = sz.x / sz.y
+	var ui := Vector2(640, 360)
+	if r > 640.0 / 360.0:
+		ui = Vector2(round(360.0 * r), 360)
+	else:
+		ui = Vector2(640, round(640.0 / r))
+	if vp.get_size_override() == ui:
+		return
+	_in_override = true
+	vp.set_size_override_stretch(true)
+	vp.set_size_override(true, ui)
+	_in_override = false
 
 
 # размеры окна, которые влезают в монитор (плюс родной размер монитора)
@@ -311,7 +350,68 @@ func _refit_one(n, how: String) -> void:
 		n.offset = off
 
 
+# 0.30: страховка для ВСЕХ окон игры и модов: если окно (Panel/PanelContainer) вылезло за экран,
+# оно само уменьшается и встаёт по центру. Так не надо подгонять каждое окно по отдельности.
+var _guard_t := 0.0
+
+
+func _process(delta: float) -> void:
+	_guard_t -= delta
+	if _guard_t > 0.0:
+		return
+	_guard_t = 0.25
+	var vis: Rect2 = get_viewport().get_visible_rect()
+	_guard_walk(get_tree().root, vis)
+
+
+func _guard_walk(n: Node, vis: Rect2) -> void:
+	for c in n.get_children():
+		if (c is Spatial and c != get_tree().current_scene) or c is Viewport:
+			continue  # 3D-мир не обходим, только сцену и её интерфейс
+		if c is CanvasItem and not c.visible:
+			continue
+		if (c is Panel or c is PanelContainer) and not c.has_meta("no_guard"):
+			_guard_one(c, vis)
+			continue  # внутренние панели двигает родитель
+		if c is ScrollContainer:
+			continue
+		_guard_walk(c, vis)
+
+
+func _guard_one(p: Control, vis: Rect2) -> void:
+	var sz: Vector2 = p.rect_size
+	if sz.x < 40 or sz.y < 40 or sz.x > 3000 or sz.y > 3000:
+		return
+	var xf: Transform2D = p.get_global_transform()
+	var ps: Vector2 = xf.get_scale()
+	var gp: Vector2 = xf.origin
+	var end: Vector2 = gp + sz * ps
+	var pad := 4.0
+	if p.has_meta("guard_pos"):
+		# окно уменьшали раньше: если в обычном размере оно теперь влезает — возвращаем как было
+		var parent_s0: Vector2 = ps / p.rect_scale if p.rect_scale.x > 0.01 else ps
+		var gp0: Vector2 = p.get_parent().get_global_transform().xform(p.get_meta("guard_pos")) if p.get_parent() is CanvasItem else p.get_meta("guard_pos")
+		var end0: Vector2 = gp0 + sz * parent_s0
+		if gp0.x >= vis.position.x - 1 and gp0.y >= vis.position.y - 1 and end0.x <= vis.end.x + 1 and end0.y <= vis.end.y + 1:
+			p.rect_scale = Vector2.ONE
+			p.rect_position = p.get_meta("guard_pos")
+			p.remove_meta("guard_pos")
+			return
+	if gp.x >= vis.position.x - 1 and gp.y >= vis.position.y - 1 and end.x <= vis.end.x + 1 and end.y <= vis.end.y + 1:
+		return
+	if not p.has_meta("guard_pos") and p.rect_scale == Vector2.ONE:
+		p.set_meta("guard_pos", p.rect_position)
+	# во сколько раз ужать (с учётом масштаба родителей), чтобы влезло с полями
+	var parent_s: Vector2 = ps / p.rect_scale if p.rect_scale.x > 0.01 else ps
+	var k: float = min(1.0, min((vis.size.x - pad * 2) / (sz.x * parent_s.x), (vis.size.y - pad * 2) / (sz.y * parent_s.y)))
+	k = min(k, p.rect_scale.x) if k < 1.0 else p.rect_scale.x
+	p.rect_scale = Vector2(k, k)
+	var real: Vector2 = sz * parent_s * k
+	p.rect_global_position = (vis.position + (vis.size - real) / 2.0).floor()
+
+
 func _on_root_resized() -> void:
+	_ui_override()
 	var keep := []
 	for e in _fitted:
 		if is_instance_valid(e[0]):

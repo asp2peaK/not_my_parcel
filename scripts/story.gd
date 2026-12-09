@@ -31,7 +31,7 @@ func setup(p_main) -> void:
 
 
 func enabled() -> bool:
-	return Game.mode == "career" and not Net.active and (Game.tutorial_done or "--storytest" in OS.get_cmdline_args())
+	return Game.mode == "career" and (Game.tutorial_done or Net.active or "--storytest" in OS.get_cmdline_args())  # 0.30: и в коопе, каждый читает сам
 
 
 # пункт закрылся: если для этой смены есть письмо и его ещё не читали — конверт на стойке

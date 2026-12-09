@@ -666,7 +666,7 @@
  "Лоток возвратов: сюда кладут ЦЕЛЫЕ возвращённые коробки": "Rückgabeablage: hierhin kommen UNVERSEHRTE zurückgegebene Kisten",
  "Хочу ВЕРНУТЬ посылку!": "Ich will ein Paket ZURÜCKGEBEN!",
  "Хочу ВЕРНУТЬ посылку! Вот она, на стойке.": "Ich will ein Paket ZURÜCKGEBEN! Es steht auf der Theke.",
- "ВОЗВРАТ! Целую коробку — в лоток возвратов (слева на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "RÜCKGABE! Leg eine unversehrte Kiste in die Rückgabeablage (linkes Ende der Theke).\nNimm keine beschädigte an (gerissen, nass, Stiefelabdruck, Delle): drück «RAUS!»",
+ "ВОЗВРАТ! Целую коробку — в лоток возвратов (справа на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "RÜCKGABE! Leg eine unversehrte Kiste in die Rückgabeablage (rechtes Ende der Theke).\nNimm keine beschädigte an (gerissen, nass, Stiefelabdruck, Delle): drück «RAUS!»",
  "порвана": "gerissen",
  "мокрое пятно": "nasser Fleck",
  "след ботинка": "Stiefelabdruck",
@@ -1159,5 +1159,14 @@
  "Студия": "Studio",
  "Тестировщик": "Tester",
  "Шрифты": "Schriften",
- "всем, кто ждал свою посылку": "allen, die auf ihr Paket gewartet haben"
+ "всем, кто ждал свою посылку": "allen, die auf ihr Paket gewartet haben",
+ "[ЛКМ/E] Раскладушка: поспать до утра (после смены) или прилечь и сохраниться": "[LMT/E] Feldbett: bis morgen schlafen (nach der Schicht) oder hinlegen und speichern",
+ "В окне — размер окна. На весь экран — чёткость картинки: меньше — быстрее, но размытее.": "Im Fenster: die Fenstergröße. Im Vollbild: wie scharf das Bild ist, niedriger ist schneller, aber unschärfer.",
+ "Все окна заняты, очередь и так есть.": "Alle Schalter sind besetzt, es gibt schon eine Schlange.",
+ "Динь! Следующий клиент уже идёт.": "Ding! Der nächste Kunde ist unterwegs.",
+ "Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохраниться (выйти — через ESC). Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).": "Neuer Tag! Solange geschlossen: Laptop ist der Laden, das Brett hat Aufgaben, das Feldbett speichert (beenden mit ESC). Durch die Klappe in der Theke kommst du in den Saal. Bereit? Dreh das Schild um (Pfeil).",
+ "Прилёг на минутку... Сохранено. Пункт сам себя не откроет: переверни табличку.": "Kurz hingelegt... Gespeichert. Die Filiale öffnet sich nicht von selbst: dreh das Schild um.",
+ "Разрешение  ": "Auflösung  ",
+ "Сглаживает «лесенку» на краях стен, полок и коробок. Спрайты персонажей не трогает. Нагружает видеокарту.": "Glättet treppige Kanten an Wänden, Regalen und Kisten. Figuren-Sprites bleiben unberührt. Belastet die Grafikkarte.",
+ "Сегодня больше никого не ждём.": "Heute erwarten wir niemanden mehr."
 }

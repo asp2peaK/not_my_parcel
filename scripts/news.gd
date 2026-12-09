@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.30", "Окна под любой экран",
+		"- Все окна игры сами уменьшаются, если не влезают в экран (доска объявлений, зеркало, окна модов и любые другие).\n- На весь экран выбор разрешения теперь работает: это чёткость картинки (меньше — быстрее).\n- В магазине длинные описания переносятся на новую строку, а не обрезаются. Кнопки «Сохранить и в меню» в магазине больше нет.\n- Раскладушка утром больше не выкидывает в меню: прилёг и сохранился. Выйти можно через ESC.\n- Звонок на стойке снова зовёт следующего клиента раньше расписания.\n- Таблички с буквами больше не красят стеллажи сами: цвет только от «Красок», какой выберешь.\n- Треснувшая хрупкая посылка покрывается трещинами, их видно (и в коопе).\n- Коробки на полки и стойку можно ставить с большего расстояния.\n- Письма владельца приходят и в коопе.\n- Подсказка возвратов: лоток справа на стойке. Новости на немецком и испанском.",
+		"Windows fit any screen",
+		"- Every window in the game now shrinks itself if it doesn't fit the screen (notice board, mirror, mod windows and any others).\n- In fullscreen the resolution setting works now: it sets how sharp the picture is (lower is faster).\n- Long shop descriptions wrap to a new line instead of being cut off. The «Save and to menu» button is gone from the shop.\n- The cot no longer kicks you to the menu in the morning: you lie down and the game saves. Quit with ESC.\n- The desk bell calls the next customer early again.\n- Letter signs no longer paint the shelves on their own: colors come only from «Paints», the ones you choose.\n- A cracked fragile parcel gets visible cracks (in co-op too).\n- You can put boxes on shelves and the counter from further away.\n- The owner's letters arrive in co-op too.\n- Returns tip: the tray is on the right of the counter. News in German and Spanish."],
 	["0.29", "Гоблин-сортировщик, телепорт и титры",
 		"- Редкие события смены (инспектор, крысы, потоп, мимик, VIP) теперь бывают и в коопе, у всех одинаково.\n- Гоблин-помощник сам раскладывает посылки с ленты по полкам (по буквам, если куплены таблички). Иногда пакостит: кладёт не на ту букву или тащит коробку. Кликни по нему — бросит, а голем ловит воришку.\n- Уровни: гоблин раз в 20/15/12/10/7/5 с, голем после поимки спит 3:00…1:00 (и правда спит), камера раскрывает 1–3 мошенников за смену, подсветка 3–5 раз за смену.\n- Новая посылка-телепорт: берёшь в руки — сбегает на случайную полку.\n- Блэкаут намного темнее: без фонарика почти ничего не видно.\n- В очереди терпение тает чуть быстрее, у окна часть возвращается (у каждого клиента по-своему).\n- Крутые фартуки (парча, джинса, кожа, камуфляж, галактика, пламя, драконья чешуя, бархат) и цвета узоров за монетки.\n- Новый декор: бочка с яблоками, торшер, кресло, книжный шкаф. Кот в шляпе спит и мурчит в шляпе. Новый значок табличек с буквами.\n- Титры после победы над боссом, потом можно играть дальше.\n- Исправлено: клетка снова принимает и отдаёт посылки, позолота видна при открытой калитке, в зеркале видно обе коробки, винил только на полу, цветок можно ставить на стойку.",
 		"Goblin sorter, teleport and credits",
@@ -122,6 +126,33 @@ const NEWS := [
 ]
 
 
+# 0.30: новости на немецком и испанском (версия: [заголовок, текст]); нет записи — показываем английскую
+const NEWS_DE := {
+	"0.30": ["Fenster passen auf jeden Bildschirm",
+		"- Alle Fenster im Spiel verkleinern sich selbst, wenn sie nicht auf den Bildschirm passen (Schwarzes Brett, Spiegel, Mod-Fenster und alle anderen).\n- Im Vollbild funktioniert die Auflösung jetzt: sie bestimmt, wie scharf das Bild ist (niedriger ist schneller).\n- Lange Beschreibungen im Laden brechen in eine neue Zeile um, statt abgeschnitten zu werden. Der Knopf «Speichern und zum Menü» ist aus dem Laden weg.\n- Das Feldbett wirft dich morgens nicht mehr ins Menü: hinlegen, und das Spiel speichert. Beenden mit ESC.\n- Die Tischglocke ruft wieder den nächsten Kunden früher.\n- Buchstabenschilder färben die Regale nicht mehr selbst: Farben nur aus «Farben», wie du sie wählst.\n- Ein gesprungenes zerbrechliches Paket bekommt sichtbare Risse (auch im Koop).\n- Kisten kann man aus größerer Entfernung auf Regale und Theke stellen.\n- Die Briefe des Besitzers kommen auch im Koop.\n- Rückgabe-Tipp: die Ablage ist rechts an der Theke. News auf Deutsch und Spanisch."],
+	"0.29": ["Goblin-Sortierer, Teleport und Abspann",
+		"- Seltene Ereignisse (Inspektor, Ratten, Flut, Mimic, VIP) gibt es jetzt auch im Koop, für alle gleich.\n- Der Goblin-Helfer räumt Pakete vom Band in die Regale und macht manchmal Unfug. Klick ihn an, dann lässt er die Kiste fallen, und der Golem fängt den Dieb.\n- Stufen für Goblin, Golem, Kamera und Markierung.\n- Neues Teleport-Paket, viel dunklerer Stromausfall, coole Schürzen und Musterfarben, neue Deko.\n- Abspann nach dem Boss, danach kannst du weiterspielen.\n- Behoben: Käfig, Vergoldung, Spiegel mit zwei Kisten, Plattenspieler, Pflanze auf der Theke."],
+	"0.28.5": ["Der Tresor lässt sich wieder verschieben",
+		"- Den Tresor kann man wieder aufheben und verschieben, solange geschlossen ist.\n- Standardmäßig steht er weiter hinten an der rechten Wand und blockiert den Weg nicht."],
+	"0.28.4": ["Der Spiegel passt ins Fenster",
+		"- Das Spiegelfenster verkleinert sich selbst, wenn es nicht ins Spielfenster passt."],
+	"0.28.3": ["Betrüger leichter erkennen",
+		"- Auf dem Beleg stehen jetzt die Nummer auf dem Beleg und die Nummer, die der Kunde genannt hat."],
+}
+const NEWS_ES := {
+	"0.30": ["Ventanas para cualquier pantalla",
+		"- Todas las ventanas del juego se encogen solas si no caben en la pantalla (tablón de anuncios, espejo, ventanas de mods y cualquier otra).\n- En pantalla completa la resolución ya funciona: define la nitidez de la imagen (más baja es más rápida).\n- Las descripciones largas de la tienda pasan a otra línea en vez de cortarse. El botón «Guardar y al menú» ya no está en la tienda.\n- El catre ya no te manda al menú por la mañana: te tumbas y se guarda la partida. Sal con ESC.\n- La campanilla del mostrador vuelve a llamar antes al siguiente cliente.\n- Los letreros con letras ya no pintan las estanterías solos: el color sale solo de «Pinturas», el que elijas.\n- Un paquete frágil agrietado muestra grietas visibles (también en cooperativo).\n- Puedes dejar cajas en estanterías y en el mostrador desde más lejos.\n- Las cartas del dueño llegan también en cooperativo.\n- Consejo de devoluciones: la bandeja está a la derecha del mostrador. Noticias en alemán y español."],
+	"0.29": ["Duende clasificador, teletransporte y créditos",
+		"- Los eventos raros (inspector, ratas, inundación, mímico, VIP) ahora también ocurren en cooperativo, igual para todos.\n- El duende ayudante coloca paquetes de la cinta en las estanterías y a veces hace travesuras. Haz clic en él y suelta la caja; el gólem atrapa al ladrón.\n- Niveles para duende, gólem, cámara y resaltado.\n- Nuevo paquete teletransportador, apagón mucho más oscuro, delantales chulos y colores de estampado, nueva decoración.\n- Créditos tras el jefe, después puedes seguir jugando.\n- Arreglado: jaula, dorado, espejo con dos cajas, tocadiscos, planta en el mostrador."],
+	"0.28.5": ["La caja fuerte se mueve otra vez",
+		"- Puedes volver a coger y mover la caja fuerte mientras está cerrado.\n- Por defecto está más al fondo junto a la pared derecha y no bloquea el paso."],
+	"0.28.4": ["El espejo cabe en la ventana",
+		"- La ventana del espejo se encoge sola si no cabe en la ventana del juego."],
+	"0.28.3": ["Estafadores más fáciles de ver",
+		"- El recibo ahora muestra el número del recibo y el número que dijo el cliente."],
+}
+
+
 static func build(font: Font, theme: Theme) -> Control:
 	var en: bool = Settings.latin()
 	var panel := PanelContainer.new()
@@ -131,7 +162,7 @@ static func build(font: Font, theme: Theme) -> Control:
 	var v := VBoxContainer.new()
 	panel.add_child(v)
 	var title := Label.new()
-	title.text = "NEWS" if en else "НОВОСТИ"
+	title.text = {"ru": "НОВОСТИ", "de": "NEUIGKEITEN", "es": "NOTICIAS"}.get(Settings.lang, "NEWS")
 	title.align = Label.ALIGN_CENTER
 	title.add_font_override("font", font)
 	load("res://scripts/ui_theme.gd").banner(title)
@@ -151,12 +182,18 @@ static func build(font: Font, theme: Theme) -> Control:
 	for k in min(5, NEWS.size()):
 		var e: Array = NEWS[k]
 		var h := Label.new()
-		h.text = "v%s  —  %s" % [e[0], e[3] if en else e[1]]
+		var tl: String = e[3] if en else e[1]
+		var bd: String = e[4] if en else e[2]
+		var loc: Dictionary = NEWS_DE if Settings.lang == "de" else (NEWS_ES if Settings.lang == "es" else {})
+		if loc.has(e[0]):
+			tl = loc[e[0]][0]
+			bd = loc[e[0]][1]
+		h.text = "v%s  —  %s" % [e[0], tl]
 		h.add_font_override("font", plain)
 		h.add_color_override("font_color", Color(0.55, 0.2, 0.08))
 		list.add_child(h)
 		var b := Label.new()
-		b.text = e[4] if en else e[2]
+		b.text = bd
 		b.autowrap = true
 		b.rect_min_size = Vector2(570, 0)
 		b.add_font_override("font", small)

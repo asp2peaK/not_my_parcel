@@ -211,7 +211,7 @@ func _fit_panel(_a = null) -> void:
 		return
 	var k: float = min(1.0, min((scr.x - 8.0) / sz.x, (scr.y - 8.0) / sz.y))
 	panel.rect_scale = Vector2(k, k)
-	panel.rect_position = ((scr - sz * k) / 2.0).floor()
+	panel.rect_global_position = ((scr - sz * k) / 2.0).floor()
 
 
 func open() -> void:

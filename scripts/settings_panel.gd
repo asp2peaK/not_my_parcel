@@ -54,7 +54,7 @@ func build(f: Font) -> void:
 	var row := HBoxContainer.new()
 	right.add_child(row)
 	var l := Label.new()
-	l.text = tr("Размер окна  ")
+	l.text = tr("Разрешение  ")
 	l.add_font_override("font", font)
 	row.add_child(l)
 	var ob := OptionButton.new()
@@ -65,6 +65,7 @@ func build(f: Font) -> void:
 		ob.add_item("%d x %d" % [r.x, r.y])
 	ob.selected = _res_list.find(Settings.res) + 1
 	ob.connect("item_selected", self, "_on_res")
+	ob.hint_tooltip = tr("В окне — размер окна. На весь экран — чёткость картинки: меньше — быстрее, но размытее.")
 	row.add_child(ob)
 	# соотношение сторон: на весь экран (4:3, 16:10, 21:9 — интерфейс по центру) или 16:9 с полосами
 	var ar := _opt_row(left, tr("Экран  "), [tr("Весь экран"), tr("16:9 с полосами")], 0 if Settings.aspect == "auto" else 1, "_on_aspect")
@@ -74,6 +75,7 @@ func build(f: Font) -> void:
 		["low", "medium", "high"].find(Settings.gfx) if Settings.gfx in ["low", "medium", "high"] else 3, "_on_gfx")
 	_gfx_opt.hint_tooltip = tr("Низкая: пиксельная картинка 640x360, без сглаживания, зеркало попроще. Для слабых видеокарт.")
 	_aa_opt = _opt_row(left, tr("Сглаживание  "), [tr("Выкл"), "2x", "4x"], Settings.msaa, "_on_msaa")
+	_aa_opt.hint_tooltip = tr("Сглаживает «лесенку» на краях стен, полок и коробок. Спрайты персонажей не трогает. Нагружает видеокарту.")
 	var row2 := HBoxContainer.new()
 	right.add_child(row2)
 	var l2 := Label.new()
@@ -240,6 +242,11 @@ func _on_vsync(on: bool) -> void:
 
 func _on_res(i: int) -> void:
 	Settings.res = Vector2.ZERO if i == 0 else _res_list[i - 1]
+	if Settings.fullscreen and not Settings.sharp and i > 0:
+		Settings.sharp = true  # в пиксельной картинке разрешение ни на что не влияет
+		if _sharp_opt:
+			_sharp_opt.selected = 0
+		_custom_gfx()
 	Settings.apply()
 
 

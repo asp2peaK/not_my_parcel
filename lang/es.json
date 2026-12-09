@@ -666,7 +666,7 @@
  "Лоток возвратов: сюда кладут ЦЕЛЫЕ возвращённые коробки": "Bandeja de devoluciones: deja aquí las cajas devueltas INTACTAS",
  "Хочу ВЕРНУТЬ посылку!": "¡Quiero DEVOLVER un paquete!",
  "Хочу ВЕРНУТЬ посылку! Вот она, на стойке.": "¡Quiero DEVOLVER un paquete! Está en el mostrador.",
- "ВОЗВРАТ! Целую коробку — в лоток возвратов (слева на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "¡DEVOLUCIÓN! Deja la caja intacta en la bandeja de devoluciones (extremo izquierdo del mostrador).\nNo aceptes una dañada (rota, mojada, pisada, abollada): pulsa «¡FUERA!»",
+ "ВОЗВРАТ! Целую коробку — в лоток возвратов (справа на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "¡DEVOLUCIÓN! Deja la caja intacta en la bandeja de devoluciones (extremo derecho del mostrador).\nNo aceptes una dañada (rota, mojada, pisada, abollada): pulsa «¡FUERA!»",
  "порвана": "rota",
  "мокрое пятно": "mancha de agua",
  "след ботинка": "huella de bota",
@@ -1159,5 +1159,14 @@
  "Студия": "Estudio",
  "Тестировщик": "Probador",
  "Шрифты": "Fuentes",
- "всем, кто ждал свою посылку": "a todos los que esperaron su paquete"
+ "всем, кто ждал свою посылку": "a todos los que esperaron su paquete",
+ "[ЛКМ/E] Раскладушка: поспать до утра (после смены) или прилечь и сохраниться": "[Clic/E] Catre: dormir hasta la mañana (tras el turno) o tumbarse y guardar",
+ "В окне — размер окна. На весь экран — чёткость картинки: меньше — быстрее, но размытее.": "En ventana: el tamaño de la ventana. En pantalla completa: la nitidez de la imagen, más baja es más rápida pero más borrosa.",
+ "Все окна заняты, очередь и так есть.": "Todas las ventanillas están ocupadas, ya hay cola.",
+ "Динь! Следующий клиент уже идёт.": "¡Din! El siguiente cliente ya viene.",
+ "Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохраниться (выйти — через ESC). Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).": "¡Nuevo día! Mientras está cerrado: el portátil es la tienda, el tablón tiene tareas, el catre guarda (sal con ESC). Por la trampilla del mostrador sales a la sala. ¿Listo? Gira el cartel (flecha).",
+ "Прилёг на минутку... Сохранено. Пункт сам себя не откроет: переверни табличку.": "Me tumbé un minuto... Guardado. El punto no se abrirá solo: gira el cartel.",
+ "Разрешение  ": "Resolución  ",
+ "Сглаживает «лесенку» на краях стен, полок и коробок. Спрайты персонажей не трогает. Нагружает видеокарту.": "Suaviza los bordes dentados de paredes, estanterías y cajas. No afecta a los sprites de personajes. Exige más a la tarjeta gráfica.",
+ "Сегодня больше никого не ждём.": "Hoy no esperamos a nadie más."
 }

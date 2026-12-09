@@ -299,7 +299,7 @@ func release(throw: bool, scatter := false) -> void:
 		p.remove_collision_exception_with(self)
 
 
-const PLACE_REACH := 1.9
+const PLACE_REACH := 2.6  # 0.30: было 1.9 — приходилось подходить почти вплотную
 
 
 # точка, куда встанет коробка: луч из глаз до горизонтальной поверхности

@@ -666,7 +666,7 @@
  "Лоток возвратов: сюда кладут ЦЕЛЫЕ возвращённые коробки": "Returns tray: put INTACT returned boxes here",
  "Хочу ВЕРНУТЬ посылку!": "I want to RETURN a parcel!",
  "Хочу ВЕРНУТЬ посылку! Вот она, на стойке.": "I want to RETURN a parcel! It's on the counter.",
- "ВОЗВРАТ! Целую коробку — в лоток возвратов (слева на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "RETURN! Put an intact box in the returns tray (left end of the counter).\nDon't accept a damaged one (torn, wet, boot print, dent): press «GET OUT!»",
+ "ВОЗВРАТ! Целую коробку — в лоток возвратов (справа на стойке).\nИспорченную (порвана, мокрая, следы, вмятина) не принимай — жми «ВОН!»": "RETURN! Put an intact box in the returns tray (right end of the counter).\nDon't accept a damaged one (torn, wet, boot print, dent): press «GET OUT!»",
  "порвана": "torn",
  "мокрое пятно": "wet stain",
  "след ботинка": "boot print",
@@ -1159,5 +1159,14 @@
  "Студия": "Studio",
  "Тестировщик": "Playtester",
  "Шрифты": "Fonts",
- "всем, кто ждал свою посылку": "everyone who waited for their parcel"
+ "всем, кто ждал свою посылку": "everyone who waited for their parcel",
+ "[ЛКМ/E] Раскладушка: поспать до утра (после смены) или прилечь и сохраниться": "[LMB/E] Cot: sleep till morning (after the shift) or lie down and save",
+ "В окне — размер окна. На весь экран — чёткость картинки: меньше — быстрее, но размытее.": "Windowed: the window size. Fullscreen: how sharp the picture is, lower is faster but blurrier.",
+ "Все окна заняты, очередь и так есть.": "All windows are busy, there's already a queue.",
+ "Динь! Следующий клиент уже идёт.": "Ding! The next customer is on the way.",
+ "Новый день! Пока закрыто: ноутбук — магазин, доска — задания, раскладушка — сохраниться (выйти — через ESC). Через откидную доску в стойке можно выйти в зал. Готов — переверни табличку (стрелка).": "New day! While closed: laptop is the shop, the board has tasks, the cot saves (quit with ESC). Go into the hall through the hatch in the counter. Ready? Flip the sign (arrow).",
+ "Прилёг на минутку... Сохранено. Пункт сам себя не откроет: переверни табличку.": "Lay down for a minute... Saved. The point won't open itself: flip the sign.",
+ "Разрешение  ": "Resolution  ",
+ "Сглаживает «лесенку» на краях стен, полок и коробок. Спрайты персонажей не трогает. Нагружает видеокарту.": "Smooths jagged edges on walls, shelves and boxes. Doesn't touch character sprites. Costs GPU power.",
+ "Сегодня больше никого не ждём.": "No one else is expected today."
 }
