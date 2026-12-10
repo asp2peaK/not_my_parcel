@@ -1213,5 +1213,17 @@
  "Третий раз — и пункт отберут!": "A third time and you lose the shop!",
  "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMB/E] Wall of shame: who stood out last shift",
  "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Empty for now. After a shift the best worker and the biggest butterfingers show up here.",
- "Ты": "You"
+ "Ты": "You",
+ "(серия!)": "(streak!)",
+ "[ЛКМ/E] Ящик со свёртками: взять и кинуть в корзину": "[LMB/E] Crate of letter rolls: grab one and throw it into the basket",
+ "Второй раз подряд! Дракон забрал декор: %s.": "Second time in a row! The dragon took your decor: %s.",
+ "Второй раз подряд! Забрать нечего — дракон ославил пункт. Репутация -20.": "Second time in a row! Nothing to take, so the dragon shamed the shop. Reputation -20.",
+ "ЗОЛОТОЙ КОНВЕРТ! Попадёшь — +5.": "GOLDEN ENVELOPE! Hit the basket for +5.",
+ "Можно переиграть со смены %d: деньги, улучшения и долг — как были тогда.": "You can replay from shift %d: money, upgrades and debt as they were then.",
+ "Переиграть со смены %d": "Replay from shift %d",
+ "Попал! +%d": "Hit! +%d",
+ "Попал! Попаданий: %d (монетки на сегодня всё)": "Hit! Hits: %d (no more coins today)",
+ "Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)": "Mail basket: take a letter roll from the crate and throw it here (hold LMB)",
+ "Руки заняты коробкой.": "Your hands are full with a box.",
+ "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Already holding a roll: hold LMB and release to throw."
 }

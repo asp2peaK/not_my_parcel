@@ -329,6 +329,7 @@ var view_cam: Camera  # для зеркала: вид считаем от это
 var front_cos := 0.5  # с какого угла (косинус) спереди/сзади переходим на вид сбоку
 var walking := false
 var carrying := false
+var flashlight := false  # 0.32: в темноте держит фонарик (кадры *_flash, *_flash_walk, *_flash_walk2)
 var press_t := 0.0  # нажимает кнопку: рука вперёд (кадры *_press, пока их нет — поза с ношей)
 var down := ""  # оглушён: "back" — лежит на спине, "front" — лицом в пол
 var big_head := false  # проклятие «большая голова»
@@ -475,6 +476,10 @@ func _refresh(force: bool) -> void:
 		pose = "press" if ResourceLoader.exists("res://assets/players/%s_0_%s_press.png" % [body_key(look), view]) else "carry"
 	elif walking:
 		pose = "walk" if int(_t * 5.0) % 2 == 0 else "walk2"
+	if flashlight and down == "" and (pose == "idle" or pose.begins_with("walk")):
+		var fp: String = "flash" if pose == "idle" else "flash_" + pose
+		if ResourceLoader.exists("res://assets/players/%s_0_%s_%s.png" % [body_key(look), view, fp]):
+			pose = fp
 	if not force and view == _view and pose == _pose and flip == _flip:
 		return
 	_view = view

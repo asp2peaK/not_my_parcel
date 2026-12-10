@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.32", "Почтовая корзина и фонарики",
+		"- Мини-игра «Почтовая корзина»: на дальней стене склада корзина с мишенью, под ней ящик со свёртками. Бери свёрток и кидай (зажми ЛКМ). Попал — монетка, три подряд — бонус, иногда попадается золотой конверт (+5). До 15 монет за смену, играть можно всегда.\n- В темноте у напарников и в зеркале в руке фонарик (у всех рас, парней и девушек), у напарника свой луч.\n- В темноте особые коробки светятся: проклятые, живые, мимики, холодные, с таймером, подарки, телепорты.\n- Не собрал дань третий раз подряд: можно переиграть со смены перед данью, деньги и улучшения как тогда (в хардкоре — увольнение).\n- Второй пропуск дани без улучшений: дракон забирает самый дорогой декор, а если и его нет — репутацию -20.\n- Доска позора: косяки — ещё разбитые и растаявшие посылки, выгнанный честный клиент, в одиночке и злой клиент. Звезда в одиночке — только за смену без косяков.",
+		"Mail basket and flashlights",
+		"- Mini-game «Mail basket»: a basket with a target on the far storeroom wall and a crate of letter rolls below it. Grab a roll and throw it (hold LMB). A hit gives a coin, three in a row give a bonus, sometimes you get a golden envelope (+5). Up to 15 coins per shift, always available.\n- In the dark, partners and your mirror self hold a flashlight (every race, men and women), and partners have their own beam.\n- Special boxes glow in the dark: cursed, living, mimics, frozen, timers, gifts, teleports.\n- Missed the tribute three times in a row: you can replay from the shift before the tribute, with money and upgrades as they were (hardcore still fires you).\n- Second missed tribute with no upgrades: the dragon takes your priciest decor, or reputation -20 if there's none.\n- Wall of shame: broken and melted parcels, kicking an honest customer and (solo) angry customers now count as blunders. In solo the star is only for a shift with no blunders."],
 	["0.31.1", "Доска позора на стене",
 		"- Доска позора теперь висит на стене рядом с доской объявлений, и в одиночной игре тоже: лучший работник со звездой и растяпа с коробкой в колпаке.\n- Карточки перед сменой получили картинки.\n- Фермер, бабка-травница и пастушка шагают обеими ногами.\n- Не заплатил дань третий раз подряд: конец игры, карьера заново.",
 		"Wall of shame on the wall",
@@ -136,6 +140,8 @@ const NEWS := [
 
 # 0.30: новости на немецком и испанском (версия: [заголовок, текст]); нет записи — показываем английскую
 const NEWS_DE := {
+	"0.32": ["Postkorb und Taschenlampen",
+		"- Minispiel «Postkorb»: ein Korb mit Zielscheibe an der hinteren Lagerwand, darunter eine Kiste mit Briefrollen. Rolle nehmen und werfen (LMT halten). Treffer bringt eine Münze, drei in Folge einen Bonus, manchmal gibt es einen goldenen Umschlag (+5). Bis zu 15 Münzen pro Schicht, immer spielbar.\n- Im Dunkeln halten Partner und dein Spiegelbild eine Taschenlampe (alle Völker, Männer und Frauen), Partner haben ihren eigenen Lichtkegel.\n- Besondere Kisten leuchten im Dunkeln: verflucht, lebendig, Mimics, gefroren, Zeitzünder, Geschenke, Teleporter.\n- Dreimal in Folge keinen Tribut gezahlt: du kannst ab der Schicht vor dem Tribut neu spielen, Geld und Upgrades wie damals (im Hardcore wirst du gefeuert).\n- Zweiter verpasster Tribut ohne Upgrades: der Drache nimmt die teuerste Deko, ohne Deko Ruf -20.\n- Schandtafel: zerbrochene und geschmolzene Pakete, ein rausgeworfener ehrlicher Kunde und (solo) wütende Kunden zählen jetzt als Patzer. Solo gibt es den Stern nur für eine Schicht ohne Patzer."],
 	"0.31.1": ["Schandtafel an der Wand",
 		"- Die Schandtafel hängt jetzt neben dem Schwarzen Brett, auch im Solo: der beste Arbeiter bekommt einen Stern, der Tollpatsch eine Kiste mit Narrenkappe.\n- Die Schichtkarten haben Bilder.\n- Bauer, Kräuteroma und Hirtin laufen jetzt mit beiden Beinen.\n- Dreimal in Folge keinen Tribut gezahlt: Spiel vorbei, die Karriere beginnt neu."],
 	"0.31": ["Drachentribut und Schichtkarten",
@@ -152,6 +158,8 @@ const NEWS_DE := {
 		"- Auf dem Beleg stehen jetzt die Nummer auf dem Beleg und die Nummer, die der Kunde genannt hat."],
 }
 const NEWS_ES := {
+	"0.32": ["Cesta de correo y linternas",
+		"- Minijuego «Cesta de correo»: una cesta con diana en la pared del fondo del almacén y una caja de rollos de cartas debajo. Coge un rollo y lánzalo (mantén LMB). Acierto: una moneda, tres seguidos: bonus, a veces sale un sobre dorado (+5). Hasta 15 monedas por turno, siempre disponible.\n- A oscuras, los compañeros y tu reflejo llevan linterna (todas las razas, chicos y chicas), y los compañeros tienen su propio haz.\n- Las cajas especiales brillan a oscuras: malditas, vivas, mímicos, congeladas, con temporizador, regalos, teletransportes.\n- Tres tributos seguidos sin pagar: puedes repetir desde el turno anterior al tributo, con el dinero y las mejoras de entonces (en hardcore te despiden).\n- Segundo tributo sin pagar y sin mejoras: el dragón se lleva la decoración más cara, o reputación -20 si no hay.\n- Muro de la vergüenza: paquetes rotos y derretidos, echar a un cliente honrado y (en solitario) clientes enfadados cuentan como fallos. En solitario la estrella solo es para un turno sin fallos."],
 	"0.31.1": ["Muro de la vergüenza en la pared",
 		"- El muro de la vergüenza cuelga junto al tablón, también en solitario: el mejor trabajador lleva una estrella y el manazas una caja con orejas de burro.\n- Las cartas de turno tienen dibujos.\n- El granjero, la abuela herbolaria y la pastora caminan con las dos piernas.\n- Tres tributos seguidos sin pagar: fin del juego, la carrera empieza de nuevo."],
 	"0.31": ["Tributo al dragón y cartas de turno",

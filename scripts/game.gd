@@ -5,7 +5,7 @@ const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы о�
 const SLOTS := 5
 var slot := 1  # текущий слот сохранения 1..5
 var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
-const VERSION := "0.31.1"
+const VERSION := "0.32"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
@@ -365,6 +365,9 @@ func roll_event() -> void:
 func new_game(p_hardcore := false) -> void:
 	hardcore = p_hardcore
 	tampered = false  # новая карьера — честный лист
+	var dck := Directory.new()
+	if dck.file_exists(save_path() + ".ckpt"):
+		dck.remove(save_path() + ".ckpt")
 	day = 0  # смена 0 — обучение
 	bank = 0
 	upgrades = {}
@@ -462,6 +465,21 @@ func save_game() -> void:
 	# подпись в конце файла: если сейв подправят руками, игра заметит (и ничего не сломает)
 	f.store_string(txt + "\n#" + (txt + SAVE_SALT).sha256_text())
 	f.close()
+
+
+# 0.32: копия сейва в начале смены перед данью (переиграть, если дань не собрал третий раз)
+func save_checkpoint() -> void:
+	var d := Directory.new()
+	if d.file_exists(save_path()):
+		d.copy(save_path(), save_path() + ".ckpt")
+
+
+func restore_checkpoint() -> bool:
+	var d := Directory.new()
+	if not d.file_exists(save_path() + ".ckpt"):
+		return false
+	d.copy(save_path() + ".ckpt", save_path())
+	return load_game()
 
 
 func load_game() -> bool:

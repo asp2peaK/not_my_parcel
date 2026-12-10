@@ -129,6 +129,10 @@ func _process(delta: float) -> void:
 		if busy == "mirror":
 			doll.press_t = 0.45  # рука на зеркале, пока примеряет
 		doll.walking = translation.distance_to(_prev) > 0.6 * delta
+		var dark: bool = Game.event == "blackout"
+		if dark != doll.flashlight:
+			doll.flashlight = dark
+			_set_torch(dark)
 		if curse == "oink" and doll.walking:
 			_step_t -= delta
 			if _step_t <= 0.0:
@@ -138,3 +142,20 @@ func _process(delta: float) -> void:
 		if stars:
 			stars.head_side = 1.0 if doll._flip else -1.0
 	rotation.y = lerp_angle(rotation.y, _rot, min(1.0, 12.0 * delta))
+
+
+# 0.32: в темноте у напарника свой фонарик — луч и спрайт с фонариком в руке
+var _torch: SpotLight
+
+
+func _set_torch(on: bool) -> void:
+	if on and _torch == null:
+		_torch = SpotLight.new()
+		_torch.light_energy = 1.6
+		_torch.spot_range = 8.0
+		_torch.spot_angle = 26.0
+		_torch.light_color = Color(1, 0.95, 0.8)
+		_torch.translation = Vector3(0, 1.3, -0.2)
+		add_child(_torch)
+	if _torch:
+		_torch.visible = on

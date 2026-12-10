@@ -1213,5 +1213,17 @@
  "Третий раз — и пункт отберут!": "Beim dritten Mal ist der Laden weg!",
  "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMT/E] Schandtafel: wer letzte Schicht aufgefallen ist",
  "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Noch leer. Nach der Schicht stehen hier der beste Arbeiter und der größte Tollpatsch.",
- "Ты": "Du"
+ "Ты": "Du",
+ "(серия!)": "(Serie!)",
+ "[ЛКМ/E] Ящик со свёртками: взять и кинуть в корзину": "[LMT/E] Kiste mit Briefrollen: eine nehmen und in den Korb werfen",
+ "Второй раз подряд! Дракон забрал декор: %s.": "Schon zum zweiten Mal! Der Drache nimmt deine Deko: %s.",
+ "Второй раз подряд! Забрать нечего — дракон ославил пункт. Репутация -20.": "Schon zum zweiten Mal! Nichts zu holen, also blamiert der Drache den Laden. Ruf -20.",
+ "ЗОЛОТОЙ КОНВЕРТ! Попадёшь — +5.": "GOLDENER UMSCHLAG! Treffer bringt +5.",
+ "Можно переиграть со смены %d: деньги, улучшения и долг — как были тогда.": "Du kannst ab Schicht %d neu spielen: Geld, Upgrades und Schulden wie damals.",
+ "Переиграть со смены %d": "Ab Schicht %d neu spielen",
+ "Попал! +%d": "Treffer! +%d",
+ "Попал! Попаданий: %d (монетки на сегодня всё)": "Treffer! Treffer: %d (heute keine Münzen mehr)",
+ "Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)": "Postkorb: nimm eine Briefrolle aus der Kiste und wirf sie hier hinein (LMT halten)",
+ "Руки заняты коробкой.": "Deine Hände sind mit einer Kiste voll.",
+ "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Du hältst schon eine Rolle: LMT halten und loslassen zum Werfen."
 }

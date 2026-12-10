@@ -105,6 +105,8 @@ func _process(_d: float) -> void:
 		vp.render_target_update_mode = Viewport.UPDATE_ONCE if _frame % 2 == 0 else Viewport.UPDATE_DISABLED
 	if main == null or main.player == null:
 		return
+	if doll:
+		doll.flashlight = Game.event == "blackout"
 	var p = main.player
 	doll.global_transform.origin = p.global_transform.origin
 	doll.rotation.y = p.rotation.y

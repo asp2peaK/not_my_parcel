@@ -1213,5 +1213,17 @@
  "Третий раз — и пункт отберут!": "¡A la tercera te quitan el local!",
  "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMB/E] Muro de la vergüenza: quién destacó el último turno",
  "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Vacío por ahora. Tras el turno aquí aparecen el mejor trabajador y el mayor manazas.",
- "Ты": "Tú"
+ "Ты": "Tú",
+ "(серия!)": "(¡racha!)",
+ "[ЛКМ/E] Ящик со свёртками: взять и кинуть в корзину": "[LMB/E] Caja de rollos de cartas: coge uno y lánzalo a la cesta",
+ "Второй раз подряд! Дракон забрал декор: %s.": "¡Segunda vez seguida! El dragón se llevó tu decoración: %s.",
+ "Второй раз подряд! Забрать нечего — дракон ославил пункт. Репутация -20.": "¡Segunda vez seguida! No hay nada que llevarse: el dragón difamó el local. Reputación -20.",
+ "ЗОЛОТОЙ КОНВЕРТ! Попадёшь — +5.": "¡SOBRE DORADO! Si aciertas, +5.",
+ "Можно переиграть со смены %d: деньги, улучшения и долг — как были тогда.": "Puedes repetir desde el turno %d: dinero, mejoras y deuda como estaban entonces.",
+ "Переиграть со смены %d": "Repetir desde el turno %d",
+ "Попал! +%d": "¡Dentro! +%d",
+ "Попал! Попаданий: %d (монетки на сегодня всё)": "¡Dentro! Aciertos: %d (hoy ya no hay monedas)",
+ "Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)": "Cesta de correo: coge un rollo de la caja y lánzalo aquí (mantén LMB)",
+ "Руки заняты коробкой.": "Tienes las manos ocupadas con una caja.",
+ "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Ya tienes un rollo: mantén LMB y suelta para lanzar."
 }

@@ -66,3 +66,12 @@ if os.path.exists(s):
     save(shrink(flat[0], 120.0 / flat[0].height), "assets/ui/card_frame.png")
     for im, id in zip(flat[1:], ["fragile", "full", "nohints", "calm", "night", "scam", "dragon", "silence"]):
         save(shrink(im, 64.0 / im.height), "assets/ui/card_%s.png" % id)
+
+# 0.32: мини-игра «Почтовая корзина» (лист 123)
+s = os.path.join(SRC, "s123.png")
+if os.path.exists(s):
+    g = cells(s, 3, 2)
+    flat = [g[r][c] for r in range(2) for c in range(3)]
+    for im, id, h in zip(flat, ["mg_basket", "mg_basket_hit", "mg_crate", "mg_letter", "mg_plate", "mg_gold"],
+                         [96, 96, 80, 24, 24, 32]):
+        save(shrink(im, float(h) / im.height), "assets/props/%s.png" % id)

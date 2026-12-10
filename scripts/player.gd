@@ -120,6 +120,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif grab_r:
 		if charging and held:
 			release(true)
+		elif charging and _mg_letter():
+			get_parent().minigame.throw(charge)
 		charging = false
 		charge = 0.0
 	elif grab_p:
@@ -127,7 +129,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			press_thing()
 		elif can_grab_more() and looked_parcel():
 			try_grab()
-		elif held:
+		elif held or _mg_letter():
 			charging = true  # зажал: копим силу, отпустил: бросок
 			charge = 0.0
 	elif place_p and held:
@@ -415,7 +417,7 @@ func _physics_process(delta: float) -> void:
 		_cam_base = lerp(_cam_base, 1.6, min(1.0, 10.0 * delta))
 	cam.translation.y = _cam_base + (sin(_bob) * 0.03 if stun_t <= 0.0 else 0.0)
 
-	if charging and held:
+	if charging and (held or _mg_letter()):
 		charge = min(1.0, charge + delta / CHARGE_TIME)
 	for b in stack.duplicate():
 		if not is_instance_valid(b) or b.delivered:
@@ -478,3 +480,9 @@ func _physics_process(delta: float) -> void:
 	if txt != _last_look:
 		_last_look = txt
 		emit_signal("look_changed", txt)
+
+
+# 0.32: в руке свёрток для почтовой корзины
+func _mg_letter() -> bool:
+	var mg = get_parent().get("minigame")
+	return mg != null and mg.has_letter

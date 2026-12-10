@@ -324,6 +324,7 @@ func _ready() -> void:
 	_build_freezer()
 	_build_safe()
 	_build_cage()
+	_setup_minigame()
 	_build_decor()
 	_build_windows()
 	_spawn_parcels()
@@ -433,6 +434,10 @@ func _ready() -> void:
 		_ret_test()
 	if "--cardtest" in OS.get_cmdline_args():
 		_card_test()
+	if "--mgtest" in OS.get_cmdline_args():
+		_mg_test()
+	if "--glowtest" in OS.get_cmdline_args():
+		_glow_test()
 	if "--shametest" in OS.get_cmdline_args():
 		_shame_test()
 	if "--traittest" in OS.get_cmdline_args():
@@ -2582,6 +2587,21 @@ func _settle_quota() -> String:
 		if best != "":
 			Game.upgrades[best] = Game.bought(best) - 1
 			t2 += "\n" + tr("Второй раз подряд! Дракон забрал улучшение: %s (уровень -1).") % tr(Game.UPGRADES[best][0])
+		else:
+			# 0.32: улучшений нет — забирает самый дорогой декор, а нет и декора — репутацию
+			var dbest := ""
+			var dp := -1
+			for id in Game.decor:
+				if Career.DECOR.has(id) and int(Career.DECOR[id][2]) > dp:
+					dp = int(Career.DECOR[id][2])
+					dbest = id
+			if dbest != "":
+				Game.decor.erase(dbest)
+				Game.decor_pos.erase(dbest)
+				t2 += "\n" + tr("Второй раз подряд! Дракон забрал декор: %s.") % tr(Career.DECOR[dbest][0])
+			else:
+				Game.add_rep(-20)
+				t2 += "\n" + tr("Второй раз подряд! Забрать нечего — дракон ославил пункт. Репутация -20.")
 		t2 += "\n" + tr("Третий раз — и пункт отберут!")
 	Sfx.play("reject", 0.0, -2.0)
 	return t2
@@ -3178,6 +3198,75 @@ void fragment() {
 	flashlight.spot_angle = 28.0
 	flashlight.light_color = Color(1, 0.95, 0.8)
 	player.cam.add_child(flashlight)
+	# 0.32: особые коробки светятся в темноте (поверх затемнения), если их не загораживает стена
+	var gl := CanvasLayer.new()
+	gl.layer = 1
+	add_child(gl)
+	var gd := GlowDots.new()
+	gd.main = self
+	gl.add_child(gd)
+
+
+class GlowDots extends Control:
+	var main
+	var _t := 0.0
+	var _vis := {}
+	var _check := 0.0
+	const COL := {"cursed": Color(0.75, 0.3, 1.0), "living": Color(0.4, 1.0, 0.4), "mimic": Color(1.0, 0.3, 0.25),
+		"frozen": Color(0.45, 0.85, 1.0), "timer": Color(1.0, 0.25, 0.1), "gift": Color(1.0, 0.85, 0.3),
+		"cow": Color(1.0, 1.0, 0.85), "teleport": Color(0.6, 0.5, 1.0)}
+
+	func _init() -> void:
+		anchor_right = 1.0
+		anchor_bottom = 1.0
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _kind(p) -> String:
+		if p.cursed:
+			return "cursed"
+		return p.box_type if COL.has(p.box_type) else ""
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_check -= delta
+		if _check <= 0.0 and main.player:
+			_check = 0.25
+			_vis.clear()
+			var cam: Camera = main.player.cam
+			var ss = cam.get_world().direct_space_state
+			var eye: Vector3 = cam.global_transform.origin
+			for p in main.parcels:
+				if not is_instance_valid(p) or p.delivered or p.held or _kind(p) == "":
+					continue
+				var at: Vector3 = p.global_transform.origin
+				if eye.distance_to(at) > 14.0 or cam.is_position_behind(at):
+					continue
+				var hit = ss.intersect_ray(eye, at, [main.player, p], 1 | 2)
+				if hit.empty():
+					_vis[p] = true
+		update()
+
+	func _draw() -> void:
+		if main.player == null:
+			return
+		var cam: Camera = main.player.cam
+		var k: float = rect_size.y / max(1.0, get_viewport().get_visible_rect().size.y)
+		for p in _vis:
+			if not is_instance_valid(p):
+				continue
+			var c: Color = COL[_kind(p)]
+			var at: Vector3 = p.global_transform.origin
+			if cam.is_position_behind(at):
+				continue
+			var sp: Vector2 = cam.unproject_position(at) * k
+			var d: float = cam.global_transform.origin.distance_to(at)
+			var r: float = clamp(26.0 / max(d, 0.5), 3.0, 18.0)
+			var pulse: float = 0.75 + 0.25 * sin(_t * 4.0 + float(p.get_instance_id() % 10))
+			if p.box_type == "timer" and fmod(_t, 0.6) > 0.3:
+				pulse *= 0.3
+			for i in 3:
+				var a: float = [0.12, 0.22, 0.5][i] * pulse
+				draw_circle(sp, r * [2.2, 1.4, 0.7][i], Color(c.r, c.g, c.b, a))
 
 
 # ---------------------------------------------------------------- tutorial
@@ -3377,6 +3466,8 @@ func _open_shop() -> void:
 	Game.roll_event()
 	Game.phase = "closed"
 	Game.save_game()
+	if Game.quota_on() and not Game.hardcore and Game.day == Game.quota_day() - 1:
+		Game.save_checkpoint()  # 0.32: точка, с которой можно переиграть, если дань не соберёшь
 	if Game.demo_locked() and not Net.active:
 		# демо закончилось: дальше только в полной версии
 		Game.demo_over_pending = true
@@ -4376,6 +4467,19 @@ func _sleep(_b) -> void:
 
 
 var shame_board: Sprite3D
+var minigame  # 0.32: почтовая корзина (scripts/minigame.gd)
+
+
+func _mg_take(_b) -> void:
+	if minigame:
+		minigame.take()
+
+
+func _setup_minigame() -> void:
+	yield(get_tree(), "physics_frame")
+	minigame = load("res://scripts/minigame.gd").new()
+	add_child(minigame)
+	minigame.setup(self)
 
 
 func _update_shame_board() -> void:
@@ -7830,11 +7934,16 @@ func _hardcore_fired(reason := "", hc := true) -> void:
 		Game.hc_best = max(Game.hc_best, reached)
 	# карьера сначала, рекорд остаётся
 	var best := Game.hc_best
-	Game.new_game(hc)
-	Game.hc_best = best
-	Game.tutorial_done = true
-	Game.phase = "closed"
-	Game.save_game()
+	var ck := 0
+	if not hc and Game.restore_checkpoint():
+		ck = Game.day  # 0.32: дань не собрана — откат к началу смены перед данью
+		Game.phase = "closed"
+	else:
+		Game.new_game(hc)
+		Game.hc_best = best
+		Game.tutorial_done = true
+		Game.phase = "closed"
+		Game.save_game()
 	hud_tut.visible = false
 	end_buttons.visible = true
 	for b in end_buttons.get_children():
@@ -7843,13 +7952,24 @@ func _hardcore_fired(reason := "", hc := true) -> void:
 	var txt := (reason if reason != "" else tr("УВОЛЕН!\n\nТри злых клиента за смену. Гильдия забрала ключи.\nТы дошёл до смены %d.")) % reached
 	if hc:
 		txt += "\n" + (tr("НОВЫЙ РЕКОРД ХАРДКОРА!") if record else tr("Рекорд: смена %d") % Game.hc_best)
-	txt += "\n\n" + tr("Карьера начнётся заново с первой смены.")
+	if ck > 0:
+		txt += "\n\n" + tr("Можно переиграть со смены %d: деньги, улучшения и долг — как были тогда.") % ck
+	else:
+		txt += "\n\n" + tr("Карьера начнётся заново с первой смены.")
 	hud_panel_text.text = txt
 	hud_panel_side.text = ""
 	hud_panel.visible = true
+	if ck > 0:
+		var rb := _button(end_buttons, tr("Переиграть со смены %d") % ck, "_replay_checkpoint")
+		rb.visible = true
 	_hc_menu_button()
 	if Net.active:
 		rpc("net_end_shift", txt)
+
+
+func _replay_checkpoint() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _hc_menu_button() -> void:
@@ -7969,6 +8089,63 @@ func _cat_test() -> void:
 		yield(get_tree().create_timer(0.2), "timeout")
 	print("cat state=", cat.state, " angry=", cat.angry_t)
 	_save(dir + "/cat_angry.png")
+	get_tree().quit()
+
+
+func _mg_test() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	var mg = minigame
+	print("MG basket=", mg.basket != null, " mouth=", mg.mouth, " normal=", mg.normal)
+	var eye: Vector3 = mg.mouth + mg.normal * 3.5
+	player.global_transform.origin = Vector3(eye.x, 0.05, eye.z)
+	player.look_at(Vector3(mg.mouth.x, 0.05, mg.mouth.z), Vector3.UP)
+	player.cam.rotation.x = 0.05
+	yield(get_tree().create_timer(0.6), "timeout")
+	_save(dir + "/mg_view.png")
+	# бросаем с разной силой и под разным наклоном, ищем попадание
+	var best := ""
+	for pitch in [0.0, 0.1, 0.2, 0.3]:
+		for ch in [0.2, 0.35, 0.5, 0.65]:
+			player.cam.rotation.x = pitch
+			mg.has_letter = true
+			var h0: int = mg.hits
+			mg.throw(ch)
+			yield(get_tree().create_timer(1.6), "timeout")
+			if mg.hits > h0:
+				best += "  pitch=%s ch=%s" % [pitch, ch]
+	print("MG hits=", mg.hits, " earned=", mg.earned, " money=", money, best)
+	mg.take()
+	yield(get_tree().create_timer(0.3), "timeout")
+	_save(dir + "/mg_hand.png")
+	get_tree().quit()
+
+
+func _glow_test() -> void:
+	yield(get_tree().create_timer(1.5), "timeout")
+	if not is_open:
+		net_open()
+	yield(get_tree().create_timer(1.0), "timeout")
+	var n := 0
+	for p in parcels:
+		if is_instance_valid(p) and n < 6:
+			p.cursed = n == 0
+			p.box_type = ["normal", "living", "frozen", "timer", "gift", "mimic"][n]
+			n += 1
+	var spots := [[Vector3(1, 0.05, -1.8), 1.57], [Vector3(2, 0.05, -2.0), 1.2]]
+	if OS.get_environment("LOOK") != "":
+		spots = [[Vector3(4, 0.05, -7.5), 0.0], [Vector3(-4, 0.05, -7.5), 0.0], [Vector3(4, 0.05, -7.5), -1.57]]
+	for spot in spots:
+		player.global_transform.origin = spot[0]
+		player.rotation.y = spot[1]
+		player.cam.rotation.x = -0.1
+		yield(get_tree().create_timer(0.8), "timeout")
+		_save(OS.get_environment("SHOT_DIR") + "/glow_%d_%d.png" % [int(spot[0].x), int(spot[1] * 10)])
+		var pos := []
+		for p in parcels:
+			if is_instance_valid(p):
+				pos.append([p.box_type, p.global_transform.origin.round()])
+		print("GLOW parcels=", pos)
 	get_tree().quit()
 
 
@@ -8826,14 +9003,25 @@ func _order_test() -> void:
 func _quota_test() -> void:
 	yield(get_tree().create_timer(1.0), "timeout")
 	Game.upgrades = {"shelf": 2, "golem": 1}
+	if OS.get_environment("NOUP") != "":
+		Game.upgrades = {}
+		Game.decor = {"plant": true, "vinyl": true}
+	Game.slot = 5
 	for case in [[3, 100, 80], [3, 100, 30], [6, 0, 50], [9, 0, 10], [12, 600, 300]]:
+		if case[0] == 9:
+			Game.day = 8
+			Game.save_game()
+			Game.save_checkpoint()
 		Game.day = case[0]
 		Game.bank = case[1]
 		money = case[2]
 		print("QUOTA day=", Game.day, " line='", _quota_line(), "'")
 		var t := _settle_quota()
 		if t == "FIRED":
-			print("QUOTA FIRED day now=", Game.day, " hardcore=", Game.hardcore, " panel=", hud_panel_text.text.replace("\n", " | "))
+			print("QUOTA FIRED day now=", Game.day, " miss=", Game.quota_miss, " debt=", Game.quota_debt, " hardcore=", Game.hardcore, " panel=", hud_panel_text.text.replace("\n", " | "))
+			for b in end_buttons.get_children():
+				if b is Button and b.visible:
+					print("QUOTA button: ", b.text)
 			break
 		print("QUOTA -> bank=", Game.bank, " money=", money, " debt=", Game.quota_debt, " miss=", Game.quota_miss, " tokens=", Game.tokens, " up=", Game.upgrades, "\n  ", t.replace("\n", " | "))
 	for d in [1, 2, 3, 5, 10, 20, 30]:
