@@ -180,6 +180,9 @@ func board_text() -> String:
 		if b["scam"] > 0:
 			scam.append("%s (%d)" % [_name(id), b["scam"]])
 	var lines := ["", tr("ДОСКА ПОЗОРА")]
+	# одиночка: звезда, только если смена без косяков
+	if not Net.active and oops[1] > 0:
+		best = [0, -1]
 	if best[1] > 0:
 		lines.append(tr("Лучший работник: %s — выдал %d") % [_name(best[0]), best[1]])
 	if oops[1] > 0:

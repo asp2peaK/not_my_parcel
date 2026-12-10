@@ -1872,6 +1872,8 @@ func _on_customer_left(happy: bool, c) -> void:
 			fine *= 3
 		money = int(max(0, money - fine))
 		_flash(tr("Клиент ушёл злой. -%d монет") % fine, 2.0)
+		if not Net.active:
+			fun._count(Net.my_id(), "oops")  # в одиночке злой клиент — косяк
 		_hardcore_check()
 	_customer_gone(c)
 
@@ -1999,6 +2001,7 @@ func _press_kick(btn) -> void:
 		stat("kicked_honest")
 		streak = 0
 		_flash(tr("Это был честный клиент! -10 монет"), 2.5)
+		fun._count(kick_by if kick_by > 0 else Net.my_id(), "oops")
 		c.leave_kicked(tr("За что?! Я с настоящим чеком!"))
 		_hardcore_check()
 	_refresh_hud()
@@ -2477,6 +2480,7 @@ func _deliver(p, c, penalty: int) -> void:
 	if broken != "":
 		earned = 2
 		extra = tr("  (испорчено, почти ничего)")
+		fun.on_oops(p)  # доска позора: испорченная посылка
 	earned = int(max(1, earned))
 	var vipb: int = rare.vip_bonus(c, earned)
 	if vipb > 0:
@@ -6539,9 +6543,14 @@ remote func net_req_release(code: String, throw: bool, charge: float, dir: Vecto
 		rare.on_throw()  # инспектор видит и броски гостей
 
 
+var kick_by := 0
+
+
 remote func net_req_kick(slot: int) -> void:
+	kick_by = get_tree().get_rpc_sender_id()
 	if Net.is_host and kick_buttons.has(slot):
 		_press_kick(kick_buttons[slot].get_child(0))
+	kick_by = 0
 
 
 remote func net_req_lever() -> void:
