@@ -18,6 +18,7 @@ var _tw: SceneTreeTween
 var _last_pos := Vector3.ZERO
 var _away := false  # идёт от камеры: показываем спину
 const PIXEL := 0.02
+var hop_counter := false  # голем: над стойкой (|z| < 0.6) прыгает дугой, а не проходит сквозь
 
 
 func setup(p_frames: Dictionary) -> void:
@@ -96,6 +97,8 @@ func _process(delta: float) -> void:
 			f = base + "2" if second and frames.has(base + "2") else base
 			sprite.flip_h = second and not frames.has(base + "2")
 		sprite.translation.y = base_y + abs(sin(_t * 9.0)) * 0.04
+		if hop_counter and abs(translation.z) < 0.6 and abs(translation.x) < 7.0:
+			sprite.translation.y += 1.15 * cos(translation.z / 0.6 * PI / 2.0)
 	else:
 		# кадр другой высоты (сидит, спит): ставим ногами на пол
 		sprite.translation.y = frames.get(f, frames["idle"]).get_height() * PIXEL / 2.0

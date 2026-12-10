@@ -482,6 +482,18 @@ func _physics_process(delta: float) -> void:
 		emit_signal("look_changed", txt)
 
 
+# 0.32.1: после Alt+Tab подсказки «[E] взять» пропадали — при возврате в окно заново показываем,
+# на что смотрим, и обновляем луч
+func _notification(what: int) -> void:
+	if what == MainLoop.NOTIFICATION_WM_FOCUS_IN:
+		_last_look = "\u0001"
+		if ray:
+			ray.force_raycast_update()
+		var m = get_parent()
+		if m and m.get("hud_hint") and m.hud_hint is Control:
+			m.hud_hint.visible = true
+
+
 # 0.32: в руке свёрток для почтовой корзины
 func _mg_letter() -> bool:
 	var mg = get_parent().get("minigame")

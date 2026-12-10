@@ -1225,5 +1225,8 @@
  "Попал! Попаданий: %d (монетки на сегодня всё)": "Treffer! Treffer: %d (heute keine Münzen mehr)",
  "Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)": "Postkorb: nimm eine Briefrolle aus der Kiste und wirf sie hier hinein (LMT halten)",
  "Руки заняты коробкой.": "Deine Hände sind mit einer Kiste voll.",
- "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Du hältst schon eine Rolle: LMT halten und loslassen zum Werfen."
+ "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Du hältst schon eine Rolle: LMT halten und loslassen zum Werfen.",
+ "Краски куплены! Закрой ноутбук, подойди к стеллажу и кликни по табличке с буквой наверху — секция перекрасится.": "Farben gekauft! Klapp den Laptop zu, geh zu einem Regal und klick auf das Buchstabenschild oben: der Abschnitt wird umgefärbt.",
+ "Наплыв клиентов!": "Kundenandrang!",
+ "ТЕМНОТА: цветные огоньки — это особые посылки (проклятые, живые, мимики, таймеры, подарки...). Цвет подсказывает тип: красный — мимик или бомба-таймер, зелёный — живая, фиолетовый — проклятая, голубой — ледяная, жёлтый — подарок.": "DUNKELHEIT: die farbigen Lichter sind besondere Pakete (verflucht, lebendig, Mimiks, Zeitbomben, Geschenke...). Die Farbe verrät die Art: rot ist ein Mimik oder eine Zeitbombe, grün lebendig, lila verflucht, hellblau gefroren, gelb ein Geschenk."
 }

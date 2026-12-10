@@ -1225,5 +1225,8 @@
  "Попал! Попаданий: %d (монетки на сегодня всё)": "Hit! Hits: %d (no more coins today)",
  "Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)": "Mail basket: take a letter roll from the crate and throw it here (hold LMB)",
  "Руки заняты коробкой.": "Your hands are full with a box.",
- "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Already holding a roll: hold LMB and release to throw."
+ "Свёрток уже в руке: зажми ЛКМ и отпусти — бросок.": "Already holding a roll: hold LMB and release to throw.",
+ "Краски куплены! Закрой ноутбук, подойди к стеллажу и кликни по табличке с буквой наверху — секция перекрасится.": "Paints bought! Close the laptop, walk up to a shelf and click the letter sign on top: the section changes color.",
+ "Наплыв клиентов!": "Customer rush!",
+ "ТЕМНОТА: цветные огоньки — это особые посылки (проклятые, живые, мимики, таймеры, подарки...). Цвет подсказывает тип: красный — мимик или бомба-таймер, зелёный — живая, фиолетовый — проклятая, голубой — ледяная, жёлтый — подарок.": "DARKNESS: the colored lights are special parcels (cursed, living, mimics, timers, gifts...). The color tells the type: red is a mimic or a timer bomb, green is living, purple is cursed, light blue is frozen, yellow is a gift."
 }

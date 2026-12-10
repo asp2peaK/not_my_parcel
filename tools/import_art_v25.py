@@ -72,6 +72,24 @@ s = os.path.join(SRC, "s123.png")
 if os.path.exists(s):
     g = cells(s, 3, 2)
     flat = [g[r][c] for r in range(2) for c in range(3)]
+    # у свёртка в клетке были случайные точки сверху — режем по строкам/столбцам с заметной заливкой
+    def trim(im):
+        a = np.array(im)[..., 3] > 0
+        def run(v):  # самый длинный сплошной отрезок
+            best, cur, st = (0, 0), 0, 0
+            for i, x in enumerate(list(v) + [False]):
+                if x:
+                    if cur == 0: st = i
+                    cur += 1
+                else:
+                    if cur > best[1] - best[0]: best = (st, st + cur)
+                    cur = 0
+            return best
+        r0, r1 = run(a.sum(1) > 4)
+        im = im.crop((0, r0, im.width, r1)); a = a[r0:r1]
+        c0, c1 = run(a.sum(0) > 4)
+        return im.crop((c0, 0, c1, im.height))
+    flat = [trim(im) for im in flat]
     for im, id, h in zip(flat, ["mg_basket", "mg_basket_hit", "mg_crate", "mg_letter", "mg_plate", "mg_gold"],
-                         [96, 96, 80, 24, 24, 32]):
+                         [96, 96, 80, 32, 24, 32]):
         save(shrink(im, float(h) / im.height), "assets/props/%s.png" % id)

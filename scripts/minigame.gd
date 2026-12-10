@@ -26,20 +26,30 @@ func setup(p_main) -> void:
 	main = p_main
 	if not ResourceLoader.exists("res://assets/props/mg_basket.png"):
 		return
-	# ищем стену лучом: дальняя стена справа (место свободно от полок по умолчанию)
+	# корзина на задней стене склада: пробуем несколько мест, берём то, где луч упирается
+	# именно в заднюю стену (а не в стеллаж или декор) — иначе корзина висела в воздухе
 	var ss = main.get_world().direct_space_state
-	var from := Vector3(4.0, 1.9, -6.5)
-	var hit = ss.intersect_ray(from, from + Vector3(0, 0, -8.0), [], 1)
-	var wall := Vector3(4.0, 1.9, -10.88)
-	if not hit.empty():
-		wall = hit.position
-		normal = hit.normal
+	var bz: float = Game.wh_back() + 0.1
+	var wall := Vector3(3.0, 1.9, bz)
+	normal = Vector3.BACK
+	for x in [3.2, 2.4, 4.2, 5.2, 1.6, -3.2, -4.4]:
+		var from := Vector3(x, 1.9, bz + 3.0)
+		var hit = ss.intersect_ray(from, Vector3(x, 1.9, bz - 0.5), [], 1)
+		if hit.empty() or hit.normal.z < 0.9 or abs(hit.position.z - bz) > 0.12:
+			continue
+		# под корзиной стоит ящик: на полу у стены тоже должно быть свободно
+		var low = ss.intersect_ray(Vector3(x, 0.35, bz + 3.0), Vector3(x, 0.35, bz - 0.5), [], 1)
+		if not low.empty() and abs(low.position.z - bz) > 0.12:
+			continue
+		wall = Vector3(x, 1.9, bz)
+		break
 	var rot := atan2(normal.x, normal.z)
 	basket = main.prop("mg_basket", wall + normal * 0.03, rot, BASKET_H)
-	mouth = wall + normal * 0.25 + Vector3(0, -0.12, 0)
+	mouth = wall + normal * 0.22 + Vector3(0, 0.36, 0)  # верх плетёной корзины (нижняя половина спрайта)
 	main._clickable(basket, Vector3(0.4, 0.45, 0.05), tr("Почтовая корзина: возьми свёрток из ящика и кинь сюда (зажми ЛКМ)"), "")
-	var floor_at := Vector3(wall.x - 1.0, 0.0, wall.z) + normal * 0.45
-	crate = main.prop("mg_crate", floor_at + Vector3(0, 0.33, 0), rot, 0.65)
+	# ящик со свёртками — на полу прямо под корзиной, вплотную к стене
+	var floor_at := Vector3(wall.x, 0.0, wall.z) + normal * 0.22
+	crate = main.prop("mg_crate", floor_at, rot, 0.65)
 	var cb := StaticBody.new()
 	var cs := CollisionShape.new()
 	var sh := BoxShape.new()
@@ -52,8 +62,8 @@ func setup(p_main) -> void:
 	for i in 3:
 		var d := Sprite3D.new()
 		d.texture = _dot_tex()
-		d.pixel_size = 0.05 / 8.0
-		d.translation = Vector3((i - 1) * 0.075, 0.0, 0.01)
+		d.pixel_size = 0.075 / 8.0
+		d.translation = Vector3((i - 1) * 0.16, 0.0, 0.01)
 		d.visible = false
 		plate.add_child(d)
 		dots.append(d)
@@ -89,10 +99,10 @@ func take() -> void:
 		hand.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		hand.no_depth_test = true
 		hand.render_priority = 10
-		hand.translation = Vector3(0.22, -0.2, -0.45)
+		hand.translation = Vector3(0.2, -0.17, -0.42)
 		main.player.cam.add_child(hand)
 	hand.texture = main.tex("props/" + ("mg_gold" if gold else "mg_letter"), false)
-	hand.pixel_size = (0.12 if gold else 0.16) / hand.texture.get_height()
+	hand.pixel_size = (0.11 if gold else 0.13) / hand.texture.get_height()
 	hand.visible = true
 	if gold:
 		main._flash(tr("ЗОЛОТОЙ КОНВЕРТ! Попадёшь — +5."), 2.0)
@@ -117,7 +127,7 @@ func throw(charge: float) -> void:
 	b.add_child(cs)
 	var s := Sprite3D.new()
 	s.texture = main.tex("props/" + ("mg_gold" if gold else "mg_letter"), false)
-	s.pixel_size = (0.12 if gold else 0.16) / s.texture.get_height()
+	s.pixel_size = (0.11 if gold else 0.13) / s.texture.get_height()
 	s.billboard = SpatialMaterial.BILLBOARD_ENABLED
 	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	b.add_child(s)

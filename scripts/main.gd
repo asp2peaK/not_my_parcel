@@ -224,7 +224,7 @@ var lid_pivot: Spatial
 var lid_open := false
 var golem = null
 var golem_rest := 0.0  # голем поймал вора и отдыхает: следующего ловить тебе
-const GOLEM_POST := Vector3(6.35, 0, 4.25)  # в углу у двери, не на пути клиентов
+const GOLEM_POST := Vector3(6.05, 0, 4.2)  # в углу у двери, не на пути клиентов
 const GOLEM_REST := [180.0, 150.0, 120.0, 90.0, 60.0]  # отдых по уровням улучшения: 3:00 → 1:00
 var helper = null
 var credits_pending := false  # 0.29: после победы над боссом показать титры
@@ -420,6 +420,8 @@ func _ready() -> void:
 		_order_test()
 	if "--quotatest" in OS.get_cmdline_args():
 		_quota_test()
+	if "--painttest" in OS.get_cmdline_args():
+		_paint_test()
 	if "--uicheck" in OS.get_cmdline_args():
 		_ui_check()
 	if "--raretest29" in OS.get_cmdline_args():
@@ -1292,6 +1294,7 @@ func _build_helpers() -> void:
 	if Game.lvl("golem") > 0:
 		golem = NPC.new()
 		golem.setup(_char_frames("golem"))
+		golem.hop_counter = true
 		golem.translation = GOLEM_POST
 		add_child(golem)
 	if Game.lvl("helper") > 0:
@@ -1569,13 +1572,19 @@ func _update_clock(delta: float) -> void:
 			if _spawn_customer():
 				# расписание на всю смену: последний приходит к ~20:45, а не раньше
 				next_spawn = max(shift_t + 3.0, 2.5 + spawned * spawn_gap + rand_range(-0.25, 0.25) * spawn_gap)
-				# наплыв: с 6-й смены иногда сразу несколько клиентов подряд, потом затишье
+				# наплыв (0.32.1 сильнее): со 2-й смены толпы по 2–7 человек подряд, к концу карьеры чаще.
+				# Плюс обеденный (12–13) и вечерний (17:30–19) час пик: люди идут вдвое чаще
+				var hr: float = 9.0 + 12.0 * shift_t / SHIFT_SEC
+				if Game.mode == "career" and ((hr >= 12.0 and hr < 13.0) or (hr >= 17.5 and hr < 19.0)) and Game.day >= 3:
+					next_spawn = min(next_spawn, shift_t + max(2.0, spawn_gap * 0.5))
 				if burst_left > 0:
 					burst_left -= 1
-					next_spawn = shift_t + rand_range(2.0, 4.0)
-				elif Game.mode == "career" and Game.day >= 6 and randf() < 0.06 + Game.day * 0.004:
-					burst_left = 1 + randi() % (2 if Game.day < 15 else 4)
-					next_spawn = shift_t + rand_range(2.0, 4.0)
+					next_spawn = shift_t + rand_range(1.5, 3.0)
+				elif Game.mode == "career" and Game.day >= 2 and randf() < 0.07 + Game.day * 0.006:
+					burst_left = 1 + randi() % (2 + Game.day / 6)
+					next_spawn = shift_t + rand_range(1.5, 3.0)
+					if burst_left >= 3 and not net_client():
+						_flash(tr("Наплыв клиентов!"), 1.5)
 			else:
 				next_spawn = shift_t + 2.0
 	elif was_open:
@@ -1875,7 +1884,7 @@ func _on_customer_left(happy: bool, c) -> void:
 		var fine := 5 - 2 * Game.lvl("bell")
 		if Game.card == "dragon":
 			fine *= 3
-		money = int(max(0, money - fine))
+		_fine(fine)
 		_flash(tr("Клиент ушёл злой. -%d монет") % fine, 2.0)
 		if not Net.active:
 			fun._count(Net.my_id(), "oops")  # в одиночке злой клиент — косяк
@@ -2001,7 +2010,7 @@ func _press_kick(btn) -> void:
 		_flash(tr("Мошенник разоблачён! +%d монет") % rw, 2.5)
 		c.leave_kicked(tr("Р-р-р... Ладно, ухожу!"))
 	else:
-		money = int(max(0, money - 10))
+		_fine(10)
 		failed += 1
 		stat("kicked_honest")
 		streak = 0
@@ -2024,7 +2033,7 @@ func _on_thief_escaped(c) -> void:
 		if owner_c:
 			owner_c._say(tr("Это же была МОЯ посылка!"), Color(1, 0.35, 0.3), 2.0)
 			owner_c.leave(false)
-	money = int(max(0, money - 10))
+	_fine(10)
 	stat("stolen")
 	_flash(tr("Вор утащил посылку! -10 монет"), 2.5)
 	_customer_gone(c)
@@ -2058,7 +2067,7 @@ func _golem_to_sleep() -> void:
 	if not golem:
 		return
 	golem.pose = ""
-	golem.go([GOLEM_POST], 2.0)
+	golem.go(_golem_route(GOLEM_POST), 2.0)
 	golem.say(tr("Уф... Голем отдыхает. Следующего лови сам!"), Color(0.8, 0.9, 1.0), 3.0)
 	yield(golem, "arrived")
 	if golem and golem_rest > 0.0:
@@ -2116,7 +2125,7 @@ func _thief_grab(c, b) -> void:
 func _on_mimic_bite(p) -> void:
 	stat("mimic")
 	_tip("mimic")
-	money = int(max(0, money - 2))
+	_fine(2)
 	_flash(tr("Мимик укусил! -2 монеты. Он успокоится через пару секунд"), 2.0)
 	_refresh_hud()
 
@@ -2258,13 +2267,13 @@ func _on_face_hit(c, power := 0.5) -> void:
 	if rare.on_face_hit():
 		pass
 	elif Game.event == "inspector":
-		money = int(max(0, money - 15))
+		_fine(15)
 		_flash(tr("Инспектор всё видел! -15 монет"), 2.0)
 	elif c.kind == "orc":
 		money += 5
 		_flash(tr("Орк оценил бросок. +5 монет"), 2.0)
 	else:
-		money = int(max(0, money - 3))
+		_fine(3)
 		_flash(tr("Прямо в лицо! -3 монеты"), 2.0)
 	_refresh_hud()
 
@@ -2313,7 +2322,7 @@ func _on_parcel_exploded(p) -> void:
 	for c in customers:
 		if is_instance_valid(c) and c.global_transform.origin.distance_to(pos) < 4.0:
 			c.scare()
-	money = int(max(0, money - 10))
+	_fine(10)
 	stat("boom")
 	_flash(tr("БАБАХ! Осторожнее со взрывными! -10 монет"), 2.5)
 	_refresh_hud()
@@ -2399,7 +2408,7 @@ func _deliver(p, c, penalty: int) -> void:
 	if c.scammer:
 		# отдали посылку мошеннику
 		fun.on_scam(p)
-		money = int(max(0, money - 20))
+		_fine(20)
 		Sfx.play("reject", 0.0, -2.0)
 		_flash(tr("Это был МОШЕННИК! Чужая посылка уплыла. -20 монет"), 2.5)
 		streak = 0
@@ -2945,7 +2954,9 @@ func _helper_spot(si: int):
 
 
 func _helper_path(to: Vector3) -> Array:
-	# по центральному проходу (x = 0), чтобы не ходить сквозь стеллажи
+	# по центральному проходу (x = 0), чтобы не ходить сквозь стеллажи.
+	# К стойке ближе z=-0.9 не подходит: спрайт широкий и влезал в саму стойку
+	to.z = min(to.z, -0.9)
 	return [Vector3(0, 0, helper.translation.z), Vector3(0, 0, to.z), to]
 
 
@@ -2982,7 +2993,7 @@ func _helper_job(p, mode: String) -> void:
 			p.queue_free()
 		helper.carry = null
 		helper.pose = ""
-		money = int(max(0, money - 3))
+		_fine(3)
 		_flash(tr("Гоблин-помощник стащил посылку! -3"), 2.0)
 		_refresh_hud()
 		helper.busy = false
@@ -3114,10 +3125,20 @@ remote func net_poke_helper() -> void:
 	_helper_home()
 
 
+# 0.32.1: голем не проходит сквозь стойку — подходит к ней и перепрыгивает (прыжок рисует npc.gd)
+func _golem_route(to: Vector3) -> Array:
+	var from: Vector3 = golem.translation
+	if sign(from.z) == sign(to.z) or abs(from.z) < 0.01:
+		return [to]
+	var x: float = clamp(to.x, -6.2, 5.0)
+	var near_z: float = 0.85 * sign(from.z)
+	return [Vector3(x, 0, near_z), Vector3(x, 0, -near_z), to]
+
+
 func _golem_catch_helper() -> void:
 	golem.pose = ""
 	golem.say(tr("Стоять, мелкий!"), Color(1, 0.8, 0.4), 2.0)
-	golem.go([helper.translation + Vector3(0.5, 0, 0)], 3.5)
+	golem.go(_golem_route(helper.translation + Vector3(0.5, 0, 0)), 3.5)
 	yield(golem, "arrived")
 	if helper and helper.carry != null:
 		golem.pose = "hold"
@@ -3155,7 +3176,7 @@ func _dragon_fire(c) -> void:
 	for q in parcels:
 		if is_instance_valid(q) and not q.delivered and q.global_transform.origin.distance_to(pos) < 1.8:
 			q._mat.albedo_color = q._mat.albedo_color.darkened(0.4)
-	money = int(max(0, money - 5))
+	_fine(5)
 	_flash(tr("Дракончик заждался и подпалил стойку! -5 монет"), 2.5)
 	_refresh_hud()
 
@@ -3205,6 +3226,7 @@ void fragment() {
 	var gd := GlowDots.new()
 	gd.main = self
 	gl.add_child(gd)
+	_tip_later("glow", 3.0)
 
 
 class GlowDots extends Control:
@@ -3686,6 +3708,8 @@ func _buy(id: String) -> void:
 		structural_bought = true
 	if Game.buy(id):
 		Sfx.play("coin", 0.05, 0.0)
+		if id == "paints":
+			_flash(tr("Краски куплены! Закрой ноутбук, подойди к стеллажу и кликни по табличке с буквой наверху — секция перекрасится."), 4.0)
 	_refresh_shop()
 
 
@@ -3791,9 +3815,16 @@ func _build_hud() -> void:
 	hud_panel.rect_min_size = Vector2(600, 270)
 	hud_panel.visible = false
 	root.add_child(hud_panel)
+	# кнопки конца смены живут внутри окна под текстом: длинный итог больше не залезает под них,
+	# а если окно не влезает в экран — сторож ужимает его целиком вместе с кнопками
+	var hud_vb := VBoxContainer.new()
+	hud_vb.add_constant_override("separation", 8)
+	hud_panel.add_child(hud_vb)
+	hud_vb.connect("minimum_size_changed", self, "_hud_fit")
 	var ph := HBoxContainer.new()
 	ph.add_constant_override("separation", 10)
-	hud_panel.add_child(ph)
+	ph.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hud_vb.add_child(ph)
 	var fpanel: DynamicFont = font_big.duplicate()
 	fpanel.outline_size = 0
 	hud_panel_text = Label.new()
@@ -3818,11 +3849,10 @@ func _build_hud() -> void:
 	ph.add_child(hud_panel_side)
 
 	end_buttons = HBoxContainer.new()
-	end_buttons.rect_position = Vector2(150, 296)
 	end_buttons.rect_min_size = Vector2(340, 30)
 	end_buttons.alignment = BoxContainer.ALIGN_CENTER
 	end_buttons.visible = false
-	root.add_child(end_buttons)
+	hud_vb.add_child(end_buttons)
 	_button(end_buttons, tr("Закрыть пункт [N]"), "_open_shop")
 	_button(end_buttons, tr("Переиграть [R]"), "_retry")
 	_button(end_buttons, tr("Остаться на вечер"), "_stay_evening")
@@ -3905,6 +3935,22 @@ remote func net_heard(id: int) -> void:
 		if is_instance_valid(c) and c.net_id == id:
 			c.set_meta("heard", true)
 	_refresh_hud()
+
+
+func _fine(n: int) -> void:
+	# штраф сначала из кассы смены; если там пусто — остаток из банка (в соло-карьере),
+	# иначе при пустой кассе наказаний не было вовсе
+	var from_m: int = int(min(money, n))
+	money -= from_m
+	var rest: int = n - from_m
+	if rest > 0 and not Net.active and Game.mode == "career":
+		Game.bank = int(max(0, Game.bank - rest))
+
+
+func _hud_fit() -> void:
+	# окно итогов само не сжимается после длинного текста — подгоняем под содержимое
+	if hud_panel:
+		hud_panel.call_deferred("set_size", Vector2.ZERO)
 
 
 func _process(_delta: float) -> void:
@@ -4180,7 +4226,7 @@ func _build_closed_props() -> void:
 	_clickable(bd, Vector3(0.5, 0.36, 0.05), tr("[ЛКМ/E] Доска объявлений: задания, отзывы, район"), "_read_board")
 	# 0.31.1: доска позора рядом с доской объявлений
 	if ResourceLoader.exists("res://assets/props/shame_board.png"):
-		shame_board = prop("shame_board", Vector3(6.88, 1.5, -4.5), -PI / 2, 0.8)
+		shame_board = prop("shame_board", Vector3(6.88, 1.5, -1.95), -PI / 2, 0.8)
 		_clickable(shame_board, Vector3(0.4, 0.4, 0.05), tr("[ЛКМ/E] Доска позора: кто отличился в прошлую смену"), "_read_shame")
 		_update_shame_board()
 	# звонок на стойке: позвать следующего клиента
@@ -5901,11 +5947,15 @@ func _decor_item(id: String) -> void:
 			add_child(nl)
 		"gold":
 			var gm := SpatialMaterial.new()
-			gm.albedo_color = Color(0.95, 0.75, 0.25)
-			gm.metallic = 0.8
-			gm.roughness = 0.3
+			# 0.32.1: было пересвечено до белого пятна — меньше блеска, тусклее свечение, видна фактура дерева
+			gm.albedo_texture = tex("env_wood")
+			gm.uv1_triplanar = true
+			gm.uv1_scale = Vector3.ONE * 0.8
+			gm.albedo_color = Color(1.0, 0.8, 0.32)
+			gm.metallic = 0.45
+			gm.roughness = 0.55
 			gm.emission_enabled = true
-			gm.emission = Color(0.4, 0.28, 0.05)
+			gm.emission = Color(0.12, 0.08, 0.015)
 			# над откидной доской золото — её часть: поднял доску, и полоса исчезает вместе с ней
 			deco(Vector3(14 - HATCH_W, 0.02, 0.92), Vector3(-HATCH_W / 2.0, 1.005, 0), gm)
 			deco(Vector3(14 - HATCH_W, 0.08, 0.02), Vector3(-HATCH_W / 2.0, 0.9, 0.41), gm)
@@ -8939,6 +8989,17 @@ func _ui_check() -> void:
 		_save(OS.get_environment("SHOT_DIR") + "/crack.png")
 		get_tree().quit()
 		return
+	if OS.get_environment("ENDSHOT") != "":
+		Game.day = int(OS.get_environment("ENDSHOT"))
+		Game.last_reviews = ["★★★★★ Дракончик: «Даже огнём дышать не пришлось! Пять звёздочек!»", "★☆☆☆☆ Призрак: «Тут что-то взорвалось. Я и так мёртвый, но всё равно испугался.»", "★★★★★ Гоблин: «Всё быстро, ничего не украли. Даже обидно. Пять!»", "★★☆☆☆ Гном: «Коробка меня укусила. Сказали, это мимик. Мне от этого не легче.»"]
+		money = 40
+		_end_shift()
+		yield(get_tree().create_timer(1.0), "timeout")
+		_ui_over("endshift")
+		_save(OS.get_environment("SHOT_DIR") + "/ui_end.png")
+		print("ENDPANEL pos=", hud_panel.rect_global_position, " size=", hud_panel.rect_size, " scale=", hud_panel.rect_scale)
+		get_tree().quit()
+		return
 	Game.last_reviews = ["★★★★★ Дракончик: «Даже огнём дышать не пришлось! Пять звёздочек!»", "★☆☆☆☆ Призрак: «Тут что-то взорвалось. Я и так мёртвый, но всё равно испугался.»", "★★★★★ Гоблин: «Всё быстро, ничего не украли. Даже обидно. Пять!»", "★★☆☆☆ Гном: «Коробка меня укусила. Сказали, это мимик. Мне от этого не легче.»"]
 	_read_board(null)
 	yield(get_tree().create_timer(0.8), "timeout")
@@ -8997,6 +9058,51 @@ func _order_test() -> void:
 			yield(get_tree().create_timer(0.6), "timeout")
 			print("ORDER near hud='", hud_order.text, "'")
 			break
+	get_tree().quit()
+
+
+func _paint_test() -> void:
+	yield(get_tree().create_timer(1.0), "timeout")
+	if not Game.has_meta("pt"):
+		Game.set_meta("pt", 1)
+		for id in Game.UPGRADES:
+			Game.upgrades[id] = int(Game.UPGRADES[id][2])
+		for id in Career.DECOR:
+			Game.decor[id] = true
+		get_tree().reload_current_scene()
+		return
+	_aim_at(Vector3(1.5, 0.98, 0.0), Vector3(-1.0, 0.05, -1.6))
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(OS.get_environment("SHOT_DIR") + "/gold.png")
+	if golem and helper:
+		golem_rest = 0.0
+		_aim_at(Vector3(4.0, 1.0, 0.0), Vector3(-2.0, 0.05, -2.5))
+		helper.translation = Vector3(-1.0, 0, -1.5)
+		_golem_catch_helper()
+		for i in 24:
+			yield(get_tree().create_timer(0.1), "timeout")
+			print("GOLEM ", golem.translation, " y=", golem.sprite.translation.y)
+			if abs(golem.translation.z) < 0.15:
+				_save(OS.get_environment("SHOT_DIR") + "/golem_hop%d.png" % i)
+	print("PT open=", is_open, " letters=", Game.letters_on(), " paints=", Game.lvl("paints"), " shelves=", shelves.size())
+	var sh: Dictionary = shelves[0]
+	var tgt: Vector3 = sh["pos"] + Vector3(0, 2.62, 0.36)
+	for dist in [1.0, 1.6, 2.2]:
+		_aim_at(tgt, sh["pos"] + Vector3(0, 0.05, 0.36 + dist))
+		yield(get_tree().create_timer(0.3), "timeout")
+		var c = player.looked_thing()
+		print("PT dist=", dist, " looked=", c.get_meta("look") if c else "none", " collider=", player.ray.get_collider())
+		if dist == 1.6:
+			_save(OS.get_environment("SHOT_DIR") + "/paint_look.png")
+			if c and c.has_meta("press"):
+				var was: bool = is_open
+				is_open = false
+				player.press_thing()
+				player.press_thing()
+				is_open = was
+				print("PT colors=", Game.letter_colors)
+				yield(get_tree().create_timer(0.3), "timeout")
+				_save(OS.get_environment("SHOT_DIR") + "/paint_after.png")
 	get_tree().quit()
 
 

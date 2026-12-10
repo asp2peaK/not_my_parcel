@@ -5,7 +5,7 @@ const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы о�
 const SLOTS := 5
 var slot := 1  # текущий слот сохранения 1..5
 var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
-const VERSION := "0.32"
+const VERSION := "0.32.1"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится
@@ -324,10 +324,11 @@ func customers_total() -> int:
 	# v0.31: база растёт без потолка (быстрее в первые смены), плюс случайный разброс ±2.
 	# Разброс зависит от смены и слота, чтобы перезагрузка смены не меняла число
 	var d := max(1, day)
-	var base: float = 7.0 + (min(d, 5) - 1) * 1.9 + max(0, d - 5) * 1.1
+	# 0.32.1: игрок просил плотнее с самого начала: ~8 в 1-ю, ~21 к 10-й, ~37 к 20-й, ~57 к 30-й
+	var base: float = 8.0 + (d - 1) * 1.4 + max(0, d - 12) * 0.5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%d:%d:%d" % [slot, d, bank])
-	var n := int(round(base)) + rng.randi_range(-2, 2) + 3 * (windows() - 1)
+	var n := int(round(base)) + rng.randi_range(-2, 2 + d / 8) + 3 * (windows() - 1)
 	n = max(5, n)
 	if event == "rush":
 		n += 4
