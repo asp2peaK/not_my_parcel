@@ -70,6 +70,11 @@ var event := ""  # событие текущей смены
 var mode := "career"  # career / chaos
 var rep := 50  # репутация пункта 0..100
 var tokens := 0  # жетоны за задания дня
+# v0.31: квота Златочешую — каждые 3 смены дань из кассы
+const QUOTA_EVERY := 3
+const QUOTA := [150, 250, 400, 550, 700, 900]  # по районам
+var quota_debt := 0
+var quota_miss := 0
 var decor := {}  # купленный декор: id -> true
 var record := ""  # пластинка на проигрывателе ("" = обычная музыка)
 var tasks := []  # задания текущей смены
@@ -190,8 +195,8 @@ func end_chaos(score: int) -> void:
 
 
 # v0.19: экономика строже — улучшения и декор дороже, за посылку платят меньше, жетоны копятся медленнее
-const ECON_UP := 2.5
-const ECON_DECOR := 2.5
+const ECON_UP := 3.25  # v0.31: улучшения на 30% дороже (было 2.5)
+const ECON_DECOR := 3.0  # v0.31: декор на 20% дороже (было 2.5)
 const ECON_DECOR_TOKENS := 2
 const ECON_PAY := 0.45
 const TOKEN_PARTS := 2  # столько выполненных заданий = 1 жетон
@@ -277,6 +282,21 @@ func buy(id: String) -> bool:
 	return true
 
 
+func quota_on() -> bool:
+	return mode == "career" and not is_tut() and not career_done
+
+
+# смена, в конце которой платим ближайшую дань
+func quota_day() -> int:
+	var d := max(1, day)
+	return int(ceil(float(d) / QUOTA_EVERY)) * QUOTA_EVERY
+
+
+func quota_due() -> int:
+	var di := int(clamp((quota_day() - 1) / 5, 0, QUOTA.size() - 1))
+	return QUOTA[di] + quota_debt
+
+
 func customers_total() -> int:
 	if mode == "chaos":
 		return 24
@@ -284,7 +304,14 @@ func customers_total() -> int:
 		return 3  # обучение: два честных клиента и мошенник
 	# с каждым днём клиентов больше, а смена всегда 9:00–21:00 — значит, идут чаще
 	# v0.27: поздние смены заметно плотнее (к 30-й ~40 клиентов, а не ~23)
-	var n := 3 + int(min(day, 30) * 1.15) + 3 * windows()
+	# v0.31: база растёт без потолка (быстрее в первые смены), плюс случайный разброс ±2.
+	# Разброс зависит от смены и слота, чтобы перезагрузка смены не меняла число
+	var d := max(1, day)
+	var base: float = 7.0 + (min(d, 5) - 1) * 1.9 + max(0, d - 5) * 1.1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%d:%d:%d" % [slot, d, bank])
+	var n := int(round(base)) + rng.randi_range(-2, 2) + 3 * (windows() - 1)
+	n = max(5, n)
 	if event == "rush":
 		n += 4
 	return n
@@ -330,6 +357,8 @@ func new_game(p_hardcore := false) -> void:
 	mode = "career"
 	rep = 50
 	tokens = 0
+	quota_debt = 0
+	quota_miss = 0
 	token_parts = 0
 	decor = {}
 	record = ""
@@ -408,7 +437,7 @@ func save_game() -> void:
 	if f.open(save_path(), File.WRITE) != OK:
 		return
 	var txt := to_json({"day": day, "bank": bank, "upgrades": upgrades,
-		"seen_kinds": seen_kinds, "tutorial_done": tutorial_done, "rep": rep, "tokens": tokens, "token_parts": token_parts,
+		"seen_kinds": seen_kinds, "tutorial_done": tutorial_done, "rep": rep, "tokens": tokens, "token_parts": token_parts, "quota_debt": quota_debt, "quota_miss": quota_miss,
 		"decor": decor, "record": record, "tasks": tasks, "tasks_day": tasks_day,
 		"career_done": career_done, "chaos_best": chaos_best, "decor_pos": decor_pos,
 		"shelf_pos": shelf_pos, "letter_colors": letter_colors,
@@ -445,6 +474,8 @@ func load_game() -> bool:
 	tutorial_done = bool(d.get("tutorial_done", false))
 	rep = int(d.get("rep", 50))
 	tokens = int(d.get("tokens", 0))
+	quota_debt = int(d.get("quota_debt", 0))
+	quota_miss = int(d.get("quota_miss", 0))
 	token_parts = int(d.get("token_parts", 0))
 	decor = d.get("decor", {})
 	record = str(d.get("record", ""))

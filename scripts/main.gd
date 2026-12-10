@@ -110,7 +110,7 @@ const PORTAL := Vector3(-6.8, 1.3, -2.4)
 const FREEZER := Vector3(6.3, 0, -2.2)
 const NPC = preload("res://scripts/npc.gd")
 const COW_IDX := 32  # «живая» посылка, которая в коопе становится коровой
-const PAY := {"chest": 12, "mimic": 8, "living": 6, "frozen": 10, "heavy": 5, "gift": 10, "cow": 25}
+const PAY := {"chest": 8, "mimic": 6, "living": 4, "frozen": 7, "heavy": 4, "gift": 7, "cow": 18}  # v0.31: ~0.7 от прежнего
 const Career = preload("res://scripts/career.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const SAFE := Vector3(6.45, 0, -3.45)  # у правой стены за ларём, проход у стойки свободен
@@ -411,6 +411,8 @@ func _ready() -> void:
 		_coop_test()
 	if "--ordertest" in OS.get_cmdline_args():
 		_order_test()
+	if "--quotatest" in OS.get_cmdline_args():
+		_quota_test()
 	if "--uicheck" in OS.get_cmdline_args():
 		_ui_check()
 	if "--raretest29" in OS.get_cmdline_args():
@@ -2360,8 +2362,9 @@ func _deliver(p, c, penalty: int) -> void:
 		_refresh_hud()
 		return
 	fun.on_served(p)
-	var bonus := int(c.patience / c.max_patience * 15.0)
-	var earned := int(max(1, 10 + bonus - penalty))
+	# v0.31: деньги копятся медленнее (было 10 + до 15 за скорость)
+	var bonus := int(c.patience / c.max_patience * 10.0)
+	var earned := int(max(1, 7 + bonus - penalty))
 	var extra := ""
 	if p.cursed:
 		earned += 10
@@ -2472,6 +2475,65 @@ func _deliver(p, c, penalty: int) -> void:
 	_refresh_hud()
 
 
+# v0.31: дань Златочешую в конце каждой третьей смены. Платим из заработка смены, потом из кассы
+func _settle_quota() -> String:
+	if not Game.quota_on() or Game.day != Game.quota_day() or Net.active and not Net.is_host:
+		return ""
+	var due := Game.quota_due()
+	var avail: int = Game.bank + money
+	var pay: int = min(due, max(0, avail))
+	var from_m: int = min(pay, max(0, money))
+	money -= from_m
+	Game.bank -= pay - from_m
+	if pay >= due:
+		Game.quota_debt = 0
+		Game.quota_miss = 0
+		var t := tr("ДАНЬ ЗЛАТОЧЕШУЮ: %d монет уплачено.") % due
+		if avail - due >= due:
+			Game.tokens += 1
+			t += "\n" + tr("Дракон доволен: в кассе ещё столько же. +1 жетон")
+		Sfx.play("coin", 0.0, 0.0)
+		return t
+	# не хватило
+	if hardcore_on():
+		_hardcore_fired(tr("УВОЛЕН!\n\nНе собрал дань Златочешую. Дракон забрал ключи.\nТы дошёл до смены %d."))
+		return "FIRED"
+	var short: int = due - pay
+	Game.quota_debt = int(ceil(short * 1.25))
+	Game.quota_miss += 1
+	Game.add_rep(-10)
+	var t2 := tr("ДАНЬ ЗЛАТОЧЕШУЮ: не хватило %d монет!\nДолг с надбавкой (%d) добавлен к следующей дани. Репутация -10.") % [short, Game.quota_debt]
+	if Game.quota_miss >= 2:
+		var best := ""
+		var best_p := -1
+		for id in Game.upgrades:
+			var lv := Game.bought(id)
+			if lv <= 0 or not Game.UPGRADES.has(id):
+				continue
+			var p: int = Game.UPGRADES[id][3][min(lv - 1, Game.UPGRADES[id][3].size() - 1)]
+			if p > best_p:
+				best_p = p
+				best = id
+		if best != "":
+			Game.upgrades[best] = Game.bought(best) - 1
+			t2 += "\n" + tr("Второй раз подряд! Дракон забрал улучшение: %s (уровень -1).") % tr(Game.UPGRADES[best][0])
+		Game.quota_miss = 0
+	Sfx.play("reject", 0.0, -2.0)
+	return t2
+
+
+func _quota_line() -> String:
+	if not Game.quota_on():
+		return ""
+	var left := Game.quota_day() - Game.day
+	var when := tr("в конце этой смены")
+	if left == 1:
+		when = tr("в конце следующей смены")
+	elif left > 1:
+		when = tr("в конце смены %d") % Game.quota_day()
+	return tr("Дань Златочешую: %d монет, %s (в кассе %d)") % [Game.quota_due(), when, Game.bank + money]
+
+
 func _end_shift() -> void:
 	if shift_over or net_client():
 		return
@@ -2561,6 +2623,11 @@ func _end_shift() -> void:
 		elif Game.is_boss_day() and not beaten:
 			no_day_inc = true
 			txt += "\n\n" + tr("Почтмейстер ушёл ни с чем.\nПопробуй последнюю смену ещё раз!")
+		var qtxt := _settle_quota()
+		if qtxt == "FIRED":
+			return
+		if qtxt != "":
+			txt += "\n\n" + qtxt
 		if beaten:
 			Game.career_done = true
 			credits_pending = true
@@ -3664,8 +3731,18 @@ func _update_heard(delta: float) -> void:
 		if near or (lt and lt.has_meta("receipt_of") and lt.get_meta("receipt_of") == c):
 			c.set_meta("heard", true)
 			changed = true
+			if Net.active:
+				rpc("net_heard", c.net_id)
 	if changed:
 		_refresh_hud()
+
+
+# кооп: номер услышал или прочитал один — видят все
+remote func net_heard(id: int) -> void:
+	for c in customers:
+		if is_instance_valid(c) and c.net_id == id:
+			c.set_meta("heard", true)
+	_refresh_hud()
 
 
 func _process(_delta: float) -> void:
@@ -3821,7 +3898,7 @@ func _refresh_hud() -> void:
 	var lines := []
 	for c in waiting():
 		var who: String = _who(c)
-		if c.has_meta("heard") or Net.active:
+		if c.has_meta("heard"):
 			lines.append("%s — %s" % [who, disp(c.order)])
 		else:
 			lines.append("%s — ?" % who)
@@ -3967,6 +4044,8 @@ func _enter_closed() -> void:
 			_tut_arrow_at(sign_spr.translation + Vector3(0, 0.6, -0.15))
 	hud_event.text = tr("ПУНКТ ЗАКРЫТ")
 	_announce_new()
+	if Game.quota_on() and not Net.active or Game.quota_on() and Net.is_host:
+		call_deferred("_flash", _quota_line(), 5.0)
 	if story:
 		story.call_deferred("on_closed")
 	if Net.active:
@@ -4117,6 +4196,8 @@ func _read_board(_b) -> void:
 		if nd <= Game.CAREER_DAYS:
 			lines.append(tr("До переезда: %d смен.") % (nd - Game.day))
 	lines.append(tr("Репутация: %d   Жетоны: %d") % [Game.rep, Game.tokens])
+	if _quota_line() != "":
+		lines.append(_quota_line())
 	if not Game.tasks.empty():
 		lines.append("")
 		lines.append(tr("ЗАДАНИЯ НА СЕГОДНЯ"))
@@ -7503,7 +7584,7 @@ func _hardcore_check() -> void:
 		_hardcore_fired()
 
 
-func _hardcore_fired() -> void:
+func _hardcore_fired(reason := "") -> void:
 	hc_fired = true
 	shift_over = true
 	Sfx.play("shift_end", 0.0, -2.0)
@@ -7524,7 +7605,7 @@ func _hardcore_fired() -> void:
 	for b in end_buttons.get_children():
 		if b is Control:
 			b.visible = false
-	var txt := tr("УВОЛЕН!\n\nТри злых клиента за смену. Гильдия забрала ключи.\nТы дошёл до смены %d.") % reached
+	var txt := (reason if reason != "" else tr("УВОЛЕН!\n\nТри злых клиента за смену. Гильдия забрала ключи.\nТы дошёл до смены %d.")) % reached
 	txt += "\n" + (tr("НОВЫЙ РЕКОРД ХАРДКОРА!") if record else tr("Рекорд: смена %d") % Game.hc_best)
 	txt += "\n\n" + tr("Карьера начнётся заново с первой смены.")
 	hud_panel_text.text = txt
@@ -7675,6 +7756,25 @@ func _ret_test() -> void:
 	for k in 6:
 		yield(get_tree().create_timer(0.5), "timeout")
 		print("RET y=", p.global_transform.origin, " sleep=", p.sleeping, " cust=", c.global_transform.origin)
+	if OS.get_environment("RET_FLOOR") != "":
+		# 0.31: возвратная коробка за стойкой — через взятие в руки и бросок/укладку
+		for spot in [Vector3(0.3, 0.6, 0.8), Vector3(-2, 0.6, 1.6), Vector3(3, 0.6, 2.5), Vector3(-5.5, 0.6, 1.0), Vector3(0.3, 1.3, 0.25)]:
+			player.global_transform.origin = Vector3(spot.x, 0.05, spot.z - 0.9)
+			player.rotation.y = PI
+			player.cam.rotation.x = -0.3
+			yield(get_tree().create_timer(0.3), "timeout")
+			player.grab(p)
+			yield(get_tree().create_timer(0.5), "timeout")
+			print("RET held=", p.global_transform.origin, " mode=", p.mode, " layer=", p.collision_layer, " mask=", p.collision_mask)
+			player.release(false)
+			p.global_transform.origin = spot
+			p.linear_velocity = Vector3.ZERO
+			p.sleeping = false
+			for k in 4:
+				yield(get_tree().create_timer(0.6), "timeout")
+				print("RET floor ", spot, " -> ", p.global_transform.origin, " mode=", p.mode, " mask=", p.collision_mask)
+		get_tree().quit()
+		return
 	player.global_transform.origin = Vector3(c.global_transform.origin.x, 0.05, -1.2)
 	player.rotation.y = PI
 	player.cam.rotation.x = -0.45
@@ -8430,4 +8530,24 @@ func _order_test() -> void:
 			yield(get_tree().create_timer(0.6), "timeout")
 			print("ORDER near hud='", hud_order.text, "'")
 			break
+	get_tree().quit()
+
+
+func _quota_test() -> void:
+	yield(get_tree().create_timer(1.0), "timeout")
+	Game.upgrades = {"shelf": 2, "golem": 1}
+	for case in [[3, 100, 80], [3, 100, 30], [6, 0, 50], [6, 600, 300]]:
+		Game.day = case[0]
+		Game.bank = case[1]
+		money = case[2]
+		print("QUOTA day=", Game.day, " line='", _quota_line(), "'")
+		var t := _settle_quota()
+		print("QUOTA -> bank=", Game.bank, " money=", money, " debt=", Game.quota_debt, " miss=", Game.quota_miss, " tokens=", Game.tokens, " up=", Game.upgrades, "\n  ", t.replace("\n", " | "))
+	for d in [1, 2, 3, 5, 10, 20, 30]:
+		Game.day = d
+		var arr := []
+		for sl in 5:
+			Game.slot = sl + 1
+			arr.append(Game.customers_total())
+		print("CUST day=", d, " ", arr)
 	get_tree().quit()
