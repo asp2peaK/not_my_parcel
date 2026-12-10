@@ -1210,5 +1210,8 @@
  "скряга": "tacaño",
  "торопыга": "con prisa",
  "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "¡FIN DEL JUEGO!\n\nTercer tributo seguido sin pagar. Escamadorada se quedó con el local.\nLlegaste al turno %d.",
- "Третий раз — и пункт отберут!": "¡A la tercera te quitan el local!"
+ "Третий раз — и пункт отберут!": "¡A la tercera te quitan el local!",
+ "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMB/E] Muro de la vergüenza: quién destacó el último turno",
+ "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Vacío por ahora. Tras el turno aquí aparecen el mejor trabajador y el mayor manazas.",
+ "Ты": "Tú"
 }

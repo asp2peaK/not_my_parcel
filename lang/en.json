@@ -1210,5 +1210,8 @@
  "скряга": "penny-pincher",
  "торопыга": "in a hurry",
  "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "GAME OVER!\n\nThird missed tribute in a row. Goldscale took the shop.\nYou made it to shift %d.",
- "Третий раз — и пункт отберут!": "A third time and you lose the shop!"
+ "Третий раз — и пункт отберут!": "A third time and you lose the shop!",
+ "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMB/E] Wall of shame: who stood out last shift",
+ "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Empty for now. After a shift the best worker and the biggest butterfingers show up here.",
+ "Ты": "You"
 }

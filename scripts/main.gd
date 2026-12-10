@@ -433,6 +433,8 @@ func _ready() -> void:
 		_ret_test()
 	if "--cardtest" in OS.get_cmdline_args():
 		_card_test()
+	if "--shametest" in OS.get_cmdline_args():
+		_shame_test()
 	if "--traittest" in OS.get_cmdline_args():
 		_trait_test()
 	if "--uptest" in OS.get_cmdline_args():
@@ -2697,8 +2699,11 @@ func _end_shift() -> void:
 				tr("Спасибо за игру!") + "  2peaK's Studio", tr("Тестировщик: Мага")]
 		Game.save_game()
 	var shame: String = fun.board_text()
-	if shame != "":
+	Game.shame_last = shame.strip_edges()
+	_update_shame_board()
+	if shame != "" and Net.active:
 		side.append(shame)
+		rpc("net_shame", Game.shame_last)
 	hud_panel_text.text = txt
 	hud_panel_side.text = PoolStringArray(side).join("\n")
 	hud_panel.visible = true
@@ -4078,6 +4083,11 @@ func _build_closed_props() -> void:
 	# доска объявлений над ларём
 	var bd := prop("board", Vector3(6.88, 1.45, -3.2), -PI / 2, 0.75)
 	_clickable(bd, Vector3(0.5, 0.36, 0.05), tr("[ЛКМ/E] Доска объявлений: задания, отзывы, район"), "_read_board")
+	# 0.31.1: доска позора рядом с доской объявлений
+	if ResourceLoader.exists("res://assets/props/shame_board.png"):
+		shame_board = prop("shame_board", Vector3(6.88, 1.5, -4.5), -PI / 2, 0.8)
+		_clickable(shame_board, Vector3(0.4, 0.4, 0.05), tr("[ЛКМ/E] Доска позора: кто отличился в прошлую смену"), "_read_shame")
+		_update_shame_board()
 	# звонок на стойке: позвать следующего клиента
 	var bl := prop("desk_bell", Vector3(1.6, 0.98, -0.25), 0, 0.14, true)
 	_clickable(bl, Vector3(0.1, 0.08, 0.1), tr("[ЛКМ/E] Звонок: позвать следующего клиента"), "_ring_desk")
@@ -4359,6 +4369,45 @@ func _sleep(_b) -> void:
 	tw.tween_property(dark, "color:a", 0.0, 0.6)
 	tw.tween_callback(lay, "queue_free")
 	_flash(tr("Прилёг на минутку... Сохранено. Пункт сам себя не откроет: переверни табличку."), 2.5)
+
+
+var shame_board: Sprite3D
+
+
+func _update_shame_board() -> void:
+	if shame_board == null:
+		return
+	for ch in shame_board.get_children():
+		if ch is Sprite3D:
+			ch.queue_free()
+	var t: String = Game.shame_last
+	var star := t.find(tr("Лучший работник: %s — выдал %d").split("%s")[0]) >= 0
+	var oops := t.find(tr("Растяпа смены: %s — косяков: %d").split("%s")[0]) >= 0 \
+			or t.find(tr("Отдал посылку мошеннику: %s").split("%s")[0]) >= 0
+	for b in [[star, "shame_star", -0.22], [oops, "shame_box", 0.22]]:
+		if b[0] and ResourceLoader.exists("res://assets/ui/%s.png" % b[1]):
+			var sp := Sprite3D.new()
+			sp.texture = load("res://assets/ui/%s.png" % b[1])
+			sp.pixel_size = 0.2 / sp.texture.get_height()
+			sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+			sp.translation = Vector3(b[2], -0.3, 0.02)
+			shame_board.add_child(sp)
+
+
+remote func net_shame(t: String) -> void:
+	Game.shame_last = t
+	_update_shame_board()
+
+
+func _read_shame(_b) -> void:
+	var t: String = Game.shame_last
+	if t == "":
+		t = tr("ДОСКА ПОЗОРА") + "\n\n" + tr("Пока пусто. После смены здесь появятся лучший работник и главный растяпа.")
+	hud_panel_text.visible = false
+	hud_panel_side.text = t + "\n\n" + tr("(клик — закрыть)")
+	hud_panel.visible = true
+	board_open = true
+	ui_block = true
 
 
 func _read_board(_b) -> void:
@@ -7911,6 +7960,24 @@ func _cat_test() -> void:
 		yield(get_tree().create_timer(0.2), "timeout")
 	print("cat state=", cat.state, " angry=", cat.angry_t)
 	_save(dir + "/cat_angry.png")
+	get_tree().quit()
+
+
+func _shame_test() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.0), "timeout")
+	fun._count(1, "served", 7)
+	fun._count(1, "oops", 2)
+	Game.shame_last = fun.board_text().strip_edges()
+	_update_shame_board()
+	player.global_transform.origin = Vector3(4.6, 0.05, -4.0)
+	player.rotation.y = -PI / 2 - 0.35
+	player.cam.rotation.x = 0.05
+	yield(get_tree().create_timer(1.0), "timeout")
+	_save(dir + "/shame_wall.png")
+	_read_shame(null)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/shame_panel.png")
 	get_tree().quit()
 
 

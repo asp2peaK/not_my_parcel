@@ -129,6 +129,8 @@ func player():
 func _name(id: int) -> String:
 	if id == Net.my_id():
 		var n: String = str(Settings.look.get("nick", "")).strip_edges()
+		if n == "" and not Net.active:
+			return tr("Ты")
 		return n if n != "" else (tr("Хост") if id == 1 else tr("Я"))
 	var av = main.avatars.get(id)
 	return av.bubble_text if av else tr("Игрок")
@@ -136,7 +138,7 @@ func _name(id: int) -> String:
 
 # ================================================================ доска позора
 func _count(id: int, key: String, n := 1) -> void:
-	if id <= 0 or not Net.active:
+	if id <= 0:
 		return
 	if not board.has(id):
 		board[id] = {"served": 0, "oops": 0, "ff": 0, "knocked": 0, "scam": 0}
@@ -160,7 +162,7 @@ func on_oops(p) -> void:
 
 
 func board_text() -> String:
-	if not Net.active or board.empty():
+	if board.empty():
 		return ""
 	var best := [0, -1]
 	var oops := [0, -1]

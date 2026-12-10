@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.31.1", "Доска позора на стене",
+		"- Доска позора теперь висит на стене рядом с доской объявлений, и в одиночной игре тоже: лучший работник со звездой и растяпа с коробкой в колпаке.\n- Карточки перед сменой получили картинки.\n- Фермер, бабка-травница и пастушка шагают обеими ногами.\n- Не заплатил дань третий раз подряд: конец игры, карьера заново.",
+		"Wall of shame on the wall",
+		"- The wall of shame now hangs next to the notice board, in solo too: the best worker gets a star, the butterfingers gets a box with a dunce cap.\n- Shift cards got pictures.\n- The farmer, the herbalist granny and the shepherd girl walk with both legs now.\n- Missing the tribute three times in a row ends the game, the career starts over."],
 	["0.31", "Дань дракону и карточки смены",
 		"- Каждые 3 смены дракон Златочешуй забирает дань. Сумма на доске объявлений. Не хватило: долг с надбавкой, а второй раз подряд дракон забирает уровень улучшения. В хардкоре — увольнение.\n- Перед сменой (со 2-й) выбираешь 1 карточку из 3: Аншлаг, Тихая смена, Без подсказок, День мошенников, Хрупкий день, Ночная поставка, Щедрый дракон, Тишина.\n- Клиентов каждый день больше и их число немного случайное, без потолка.\n- Деньги идут медленнее: за посылку меньше, улучшения и декор дороже.\n- У некоторых клиентов есть характер: торопыга, болтун, скряга, растяпа (растяпа забыл номер, смотри чек).\n- Мошенником может оказаться любой обычный клиент, но оборотни, гоблины и воры чаще. В первую смену приходят только деревенские.\n- Номер заказа в углу видно, только когда клиент назвал его у стойки или ты посмотрел чек. В коопе хватает одного из вас.\n- Крысы вылезают из норы в стене. Упал в луже — как от коробки в коопе.",
 		"Dragon tribute and shift cards",
@@ -132,6 +136,8 @@ const NEWS := [
 
 # 0.30: новости на немецком и испанском (версия: [заголовок, текст]); нет записи — показываем английскую
 const NEWS_DE := {
+	"0.31.1": ["Schandtafel an der Wand",
+		"- Die Schandtafel hängt jetzt neben dem Schwarzen Brett, auch im Solo: der beste Arbeiter bekommt einen Stern, der Tollpatsch eine Kiste mit Narrenkappe.\n- Die Schichtkarten haben Bilder.\n- Bauer, Kräuteroma und Hirtin laufen jetzt mit beiden Beinen.\n- Dreimal in Folge keinen Tribut gezahlt: Spiel vorbei, die Karriere beginnt neu."],
 	"0.31": ["Drachentribut und Schichtkarten",
 		"- Alle 3 Schichten holt sich der Drache Goldschuppe einen Tribut. Der Betrag steht am Schwarzen Brett. Zu wenig: die Schuld wächst mit Aufschlag, beim zweiten Mal in Folge kostet es eine Upgrade-Stufe. Im Hardcore wirst du gefeuert.\n- Vor der Schicht (ab Schicht 2) wählst du 1 von 3 Karten: Volles Haus, Ruhige Schicht, Ohne Hilfen, Betrügertag, Zerbrechlicher Tag, Nachtlieferung, Großzügiger Drache, Stille.\n- Jeden Tag mehr Kunden, die Zahl ist etwas zufällig, ohne Obergrenze.\n- Geld kommt langsamer: Pakete zahlen weniger, Upgrades und Deko kosten mehr.\n- Manche Kunden haben einen Charakter: Eilig, Plaudertasche, Geizhals, Schussel (der Schussel hat die Nummer vergessen, schau auf den Beleg).\n- Jeder normale Kunde kann ein Betrüger sein, Werwölfe, Goblins und Diebe öfter. In Schicht 1 kommen nur Dorfbewohner.\n- Die Bestellnummer in der Ecke erscheint erst, wenn der Kunde sie am Tresen sagt oder du auf den Beleg schaust. Im Koop reicht einer von euch.\n- Ratten kommen aus einem Loch in der Wand. Ausrutschen in einer Pfütze wirft dich um wie ein Kistentreffer im Koop."],
 	"0.30": ["Fenster passen auf jeden Bildschirm",
@@ -146,6 +152,8 @@ const NEWS_DE := {
 		"- Auf dem Beleg stehen jetzt die Nummer auf dem Beleg und die Nummer, die der Kunde genannt hat."],
 }
 const NEWS_ES := {
+	"0.31.1": ["Muro de la vergüenza en la pared",
+		"- El muro de la vergüenza cuelga junto al tablón, también en solitario: el mejor trabajador lleva una estrella y el manazas una caja con orejas de burro.\n- Las cartas de turno tienen dibujos.\n- El granjero, la abuela herbolaria y la pastora caminan con las dos piernas.\n- Tres tributos seguidos sin pagar: fin del juego, la carrera empieza de nuevo."],
 	"0.31": ["Tributo al dragón y cartas de turno",
 		"- Cada 3 turnos el dragón Escamadorada cobra un tributo. La cantidad está en el tablón. Si falta: la deuda crece con recargo, y la segunda vez seguida cuesta un nivel de mejora. En hardcore te despiden.\n- Antes del turno (desde el 2) eliges 1 de 3 cartas: Lleno total, Turno tranquilo, Sin pistas, Día de estafadores, Día frágil, Entrega nocturna, Dragón generoso, Silencio.\n- Más clientes cada día, el número es algo aleatorio y sin tope.\n- El dinero llega más despacio: los paquetes pagan menos, mejoras y decoración cuestan más.\n- Algunos clientes tienen carácter: con prisa, charlatán, tacaño, despistado (el despistado olvidó el número, mira el recibo).\n- Cualquier cliente normal puede ser estafador, hombres lobo, duendes y ladrones más a menudo. En el turno 1 solo vienen aldeanos.\n- El número de pedido en la esquina aparece solo cuando el cliente lo dice en el mostrador o miras el recibo. En coop basta con uno de vosotros.\n- Las ratas salen de un agujero en la pared. Resbalar en un charco te tumba como un golpe de caja en coop."],
 	"0.30": ["Ventanas para cualquier pantalla",

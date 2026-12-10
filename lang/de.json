@@ -1210,5 +1210,8 @@
  "скряга": "Geizhals",
  "торопыга": "Eilig",
  "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "SPIEL VORBEI!\n\nDritter Tribut in Folge verpasst. Goldschuppe hat den Laden übernommen.\nDu hast es bis Schicht %d geschafft.",
- "Третий раз — и пункт отберут!": "Beim dritten Mal ist der Laden weg!"
+ "Третий раз — и пункт отберут!": "Beim dritten Mal ist der Laden weg!",
+ "[ЛКМ/E] Доска позора: кто отличился в прошлую смену": "[LMT/E] Schandtafel: wer letzte Schicht aufgefallen ist",
+ "Пока пусто. После смены здесь появятся лучший работник и главный растяпа.": "Noch leer. Nach der Schicht stehen hier der beste Arbeiter und der größte Tollpatsch.",
+ "Ты": "Du"
 }
