@@ -1914,6 +1914,7 @@ func _make_receipt(c) -> void:
 	if c.safe_pin != "":
 		t += "  " + tr("Код сейфа: %s") % ("%s-%s-%s" % [c.safe_pin[0], c.safe_pin[1], c.safe_pin[2]])
 	body.set_meta("look", t)
+	body.set_meta("receipt_of", c)
 	r.add_child(body)
 	c.receipt = r
 
@@ -3643,8 +3644,33 @@ func _on_look_changed(t: String) -> void:
 	hud_hint.text = Pad.prompt(t)
 
 
+var _heard_t := 0.0
+
+
+# 0.31: номер заказа в углу появляется, только когда клиента услышал (стоишь у стойки) или посмотрел на чек
+func _update_heard(delta: float) -> void:
+	_heard_t -= delta
+	if _heard_t > 0.0 or player == null:
+		return
+	_heard_t = 0.25
+	var changed := false
+	var pp: Vector3 = player.global_transform.origin
+	var lt = player.looked_thing()
+	for c in waiting():
+		if c.has_meta("heard"):
+			continue
+		var cp: Vector3 = c.global_transform.origin
+		var near: bool = pp.z > -1.9 and Vector2(pp.x - cp.x, pp.z - cp.z).length() < 3.6
+		if near or (lt and lt.has_meta("receipt_of") and lt.get_meta("receipt_of") == c):
+			c.set_meta("heard", true)
+			changed = true
+	if changed:
+		_refresh_hud()
+
+
 func _process(_delta: float) -> void:
 	_update_carry()
+	_update_heard(_delta)
 	if golem_rest > 0.0 and not get_tree().paused:
 		golem_rest -= _delta
 		if golem_rest <= 0.0 and golem:
@@ -3795,7 +3821,10 @@ func _refresh_hud() -> void:
 	var lines := []
 	for c in waiting():
 		var who: String = _who(c)
-		lines.append("%s — %s" % [who, disp(c.order)])
+		if c.has_meta("heard") or Net.active:
+			lines.append("%s — %s" % [who, disp(c.order)])
+		else:
+			lines.append("%s — ?" % who)
 	hud_order.text = (tr("Ждут: ") + PoolStringArray(lines).join(", ")) if not lines.empty() else ""
 
 
@@ -7557,8 +7586,9 @@ func _rare_test(ev: String) -> void:
 			player.global_transform.origin = Vector3(3.0, 0.05, -0.6)
 			player.rotation.y = -PI * 0.7
 		"rats":
-			player.global_transform.origin = Vector3(3.5, 0.05, -3.0)
-			player.rotation.y = -PI * 0.6
+			player.global_transform.origin = Vector3(4.6, 0.05, -1.0)
+			player.rotation.y = -PI / 2
+			player.cam.rotation.x = -0.35
 		"flood":
 			player.global_transform.origin = Vector3(0.5, 0.05, -0.9)
 			player.cam.rotation.x = -0.45
@@ -8392,6 +8422,12 @@ func _order_test() -> void:
 				st.append(c.state)
 		print("ORDER t=", k, " states=", st, " hud='", hud_order.text, "' vis=", hud_order.is_visible_in_tree())
 		if hud_order.text != "":
-			_save(OS.get_environment("SHOT_DIR") + "/order.png")
+			player.global_transform.origin = Vector3(0, 0.05, -4.0)
+			_heard_t = 0.0
+			yield(get_tree().create_timer(0.6), "timeout")
+			print("ORDER far hud='", hud_order.text, "'")
+			player.global_transform.origin = Vector3(0, 0.05, -0.6)
+			yield(get_tree().create_timer(0.6), "timeout")
+			print("ORDER near hud='", hud_order.text, "'")
 			break
 	get_tree().quit()

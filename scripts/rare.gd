@@ -109,6 +109,41 @@ func _start() -> void:
 		rpc("net_start", event, pp)
 
 
+var hole_spr: Sprite3D
+
+
+# 0.31: нора в стене, куда бегут крысы (видна только во время крыс)
+func _make_hole() -> void:
+	if hole_spr and is_instance_valid(hole_spr):
+		return
+	var img := Image.new()
+	img.create(32, 24, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	img.lock()
+	for y in 24:
+		for x in 32:
+			var dx: float = (x - 15.5) / 15.5
+			var dy: float = (24.0 - y) / 22.0
+			var r: float = dx * dx + dy * dy
+			if r <= 1.0:
+				img.set_pixel(x, y, Color(0.03, 0.02, 0.02) if r < 0.75 else Color(0.25, 0.15, 0.1))
+	img.unlock()
+	var t := ImageTexture.new()
+	t.create_from_image(img, 0)
+	hole_spr = Sprite3D.new()
+	hole_spr.texture = t
+	hole_spr.pixel_size = 0.4 / 32.0
+	hole_spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	hole_spr.rotation.y = -PI / 2  # смотрит в склад от правой стены
+	main.add_child(hole_spr)
+	# ставим на ближайшую стену справа от норы (склад может быть расширен)
+	var wx := 7.0
+	var hit: Dictionary = main.get_world().direct_space_state.intersect_ray(Vector3(HOLE.x - 0.5, 0.15, HOLE.z), Vector3(HOLE.x + 3.0, 0.15, HOLE.z), [], 1)
+	if not hit.empty():
+		wx = hit.position.x
+	hole_spr.global_transform.origin = Vector3(wx - 0.01, 0.15, HOLE.z)
+
+
 func _start_body() -> void:
 	match event:
 		"inspector":
@@ -116,6 +151,7 @@ func _start_body() -> void:
 			_spawn_inspector()
 		"rats":
 			left = 40.0
+			_make_hole()
 			for k in 3:
 				_spawn_rat(k)
 		"flood":
@@ -169,6 +205,8 @@ func _end_visual() -> void:
 		if is_instance_valid(pd[0]):
 			pd[0].queue_free()
 	puddles = []
+	if hole_spr and is_instance_valid(hole_spr):
+		hole_spr.queue_free()
 	event = ""
 	left = 0.0
 
@@ -246,6 +284,8 @@ func _end() -> void:
 					_rat_drop(r)
 					r[0].queue_free()
 			rats = []
+			if hole_spr and is_instance_valid(hole_spr):
+				hole_spr.queue_free()
 		"flood":
 			for pd in puddles:
 				if is_instance_valid(pd[0]):
@@ -490,7 +530,7 @@ func _update_puddles(delta: float) -> void:
 			Sfx.play("splash", 0.1, -2.0)
 			var had: bool = not pl.stack.empty()
 			pl.drop_all()
-			pl.stun_t = 0.9
+			pl.stun_t = 1.6  # 0.31: падает, как от коробки напарника
 			pl.down_dir = "back"
 			if main.get("fun"):
 				main.fun.send_fx()  # напарники видят, как ты шлёпнулся
