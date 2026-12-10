@@ -239,6 +239,10 @@ var boss_left := 0
 var boss_phase := 0  # 1 — первая посылка, 2 — приспешники, 3 — финальные посылки на время
 var minions_left := 0
 var minion_mode := false
+# 0.31: характер клиента (не у всех)
+const TRAITS := {"hurry": "торопыга", "chatty": "болтун", "stingy": "скряга", "clumsy": "растяпа"}
+const TRAIT_LINES := {"hurry": "Быстрее, я спешу!", "chatty": "Ой, а вы слышали, что вчера на рынке...",
+	"stingy": "Надеюсь, доставка бесплатная?", "clumsy": "Ой, номер забыл... Он на чеке!"}
 const MINION_KINDS := ["skeleton", "ghost", "vampire", "werewolf", "thief"]
 var safe_code := [0, 0, 0]
 var safe_digits := []  # Sprite3D колёсиков
@@ -309,6 +313,8 @@ func _ready() -> void:
 			for kv in a.substr(5).split(","):
 				var parts: PoolStringArray = kv.split(":")
 				Game.upgrades[parts[0]] = int(parts[1])
+	if Game.phase != "open":
+		Game.card = ""
 	total_customers = Game.customers_total()
 	_setup_input()
 	_make_env()
@@ -425,6 +431,10 @@ func _ready() -> void:
 		_cat_test()
 	if "--rettest" in OS.get_cmdline_args():
 		_ret_test()
+	if "--cardtest" in OS.get_cmdline_args():
+		_card_test()
+	if "--traittest" in OS.get_cmdline_args():
+		_trait_test()
 	if "--uptest" in OS.get_cmdline_args():
 		_up_test()
 	if "--storytest" in OS.get_cmdline_args():
@@ -540,6 +550,8 @@ class EscCatcher extends Node:
 
 
 func _esc() -> bool:
+	if card_panel and is_instance_valid(card_panel):
+		return true  # карточку надо выбрать
 	if story and story.is_open():
 		story.close()
 		return true
@@ -1701,14 +1713,22 @@ func _spawn_customer() -> bool:
 				p = q
 	var c = Customer.new()
 	# Мошенник: оборотень почти всегда, остальные иногда (с 3-й смены)
+	# 0.31: мошенником может быть любой обычный клиент; оборотни, гоблины и воры — чаще
 	var scam_chance := 0.0
-	if Game.day >= 2 and kind == "werewolf":
-		scam_chance = 0.7
-	elif Game.day >= 3 and not kind in ["king", "troll", "ghost"]:
-		scam_chance = 0.12
+	var no_scam: bool = kind in ["king", "maga", "minion_a", "minion_b"] or is_boss or minion_mode
+	if no_scam or Game.day < 2:
+		scam_chance = 0.0
+	elif kind == "werewolf":
+		scam_chance = 0.6
+	elif kind in ["goblin", "thief"]:
+		scam_chance = 0.25
+	else:
+		scam_chance = 0.05 if Game.day < 3 else 0.1
 	for a in OS.get_cmdline_args():
 		if a == "--scam" and spawned == 1:
 			scam_chance = 1.0
+	if Game.card == "scam" and spawned % 3 == 0 and not kind in ["king", "inspector"] and not is_boss:
+		scam_chance = 1.0
 	if Game.is_tut():
 		scam_chance = 1.0 if spawned == 3 else 0.0  # обучение: третий — мошенник
 	c.scammer = randf() < scam_chance
@@ -1753,6 +1773,13 @@ func _spawn_customer() -> bool:
 	var boss_art := is_boss and ResourceLoader.exists("res://assets/chars/boss_idle.png")
 	if p.duo:
 		pat *= 1.8  # вдвоём тащить долго: клиент готов подождать
+	var trait := ""
+	if Game.mode == "career" and Game.day >= 2 and not Net.active and not Game.is_tut() and not is_boss \
+			and not minion_mode and not kind in ["king", "maga"] and randf() < 0.35:
+		trait = pick(TRAITS.keys())
+	if trait != "":
+		c.set_meta("trait", trait)
+		pat *= {"hurry": 0.65, "chatty": 1.4, "stingy": 1.2, "clumsy": 1.0}[trait]
 	c.setup(kind, _char_frames("boss" if boss_art else kind), p.code, line, pat)
 	if is_boss:
 		boss = c
@@ -1839,6 +1866,8 @@ func _on_customer_left(happy: bool, c) -> void:
 		stat("angry")
 		streak = 0
 		var fine := 5 - 2 * Game.lvl("bell")
+		if Game.card == "dragon":
+			fine *= 3
 		money = int(max(0, money - fine))
 		_flash(tr("Клиент ушёл злой. -%d монет") % fine, 2.0)
 		_hardcore_check()
@@ -1868,6 +1897,8 @@ func _on_customer_arrived(c) -> void:
 		returns.on_arrived(c)
 		return
 	_make_receipt(c)
+	if c.has_meta("trait"):
+		c._say(tr(TRAIT_LINES[c.get_meta("trait")]), Color(0.85, 0.95, 1.0), 3.0)
 	if served >= 1 or spawned >= 2:
 		_tip("receipt")
 	if c.safe_pin != "":
@@ -1956,8 +1987,9 @@ func _press_kick(btn) -> void:
 			tut_step = 5
 		stat("scam")
 		Ach.add("kicked")
-		money += 15
-		_flash(tr("Мошенник разоблачён! +15 монет"), 2.5)
+		var rw := 45 if Game.card == "scam" else 15
+		money += rw
+		_flash(tr("Мошенник разоблачён! +%d монет") % rw, 2.5)
 		c.leave_kicked(tr("Р-р-р... Ладно, ухожу!"))
 	else:
 		money = int(max(0, money - 10))
@@ -1997,6 +2029,9 @@ func sorter_max() -> int:
 
 
 func _use_sorter() -> bool:
+	if Game.card == "nohints":
+		_flash(tr("Сегодня без подсказок (карточка смены)."), 1.5)
+		return false
 	if sorter_used >= sorter_max():
 		return false
 	sorter_used += 1
@@ -2364,6 +2399,11 @@ func _deliver(p, c, penalty: int) -> void:
 	fun.on_served(p)
 	# v0.31: деньги копятся медленнее (было 10 + до 15 за скорость)
 	var bonus := int(c.patience / c.max_patience * 10.0)
+	if Game.card == "dragon":
+		bonus *= 2
+	var trait: String = c.get_meta("trait") if c.has_meta("trait") else ""
+	if trait == "hurry":
+		bonus *= 2
 	var earned := int(max(1, 7 + bonus - penalty))
 	var extra := ""
 	if p.cursed:
@@ -2410,6 +2450,21 @@ func _deliver(p, c, penalty: int) -> void:
 	if Game.pay_rate() < 1.0:
 		earned = int(round(earned * Game.pay_rate()))
 		extra += "  (" + tr("тариф гильдии") + " x%.2f)" % Game.pay_rate()
+	if trait == "stingy":
+		earned = int(round(earned * 0.7))
+		extra += "  (" + tr("скряга") + " x0.7)"
+	elif trait == "chatty":
+		earned -= 2
+		extra += "  (" + tr("болтун заговорил зубы") + " -2)"
+	elif trait == "clumsy":
+		earned += 4
+		extra += "  (" + tr("растяпа извиняется") + " +4)"
+	if Game.card == "fragile" and p.box_type == "fragile" and p.cracks == 0:
+		earned *= 2
+		extra += "  (" + tr("Хрупкий день") + " x2)"
+	if abs(Game.card_pay() - 1.0) > 0.01:
+		earned = int(round(earned * Game.card_pay()))
+		extra += "  (" + tr(Game.CARDS[Game.card][0]) + " x%.1f)" % Game.card_pay()
 	var broken := ""
 	if p.box_type == "fragile" and p.cracks > 0:
 		broken = tr("Оно же РАЗБИТО!")
@@ -2535,6 +2590,7 @@ func _quota_line() -> String:
 
 
 func _end_shift() -> void:
+	Game.card = ""
 	if shift_over or net_client():
 		return
 	shift_over = true
@@ -3728,6 +3784,8 @@ func _update_heard(delta: float) -> void:
 			continue
 		var cp: Vector3 = c.global_transform.origin
 		var near: bool = pp.z > -1.9 and Vector2(pp.x - cp.x, pp.z - cp.z).length() < 3.6
+		if c.has_meta("trait") and c.get_meta("trait") == "clumsy":
+			near = false  # растяпа номер забыл: только по чеку
 		if near or (lt and lt.has_meta("receipt_of") and lt.get_meta("receipt_of") == c):
 			c.set_meta("heard", true)
 			changed = true
@@ -4072,9 +4130,115 @@ func _flip_sign(_b) -> void:
 	if carrying:
 		_flash(tr("Сначала поставь то, что несёшь (ПКМ — вернуть на место)."), 1.8)
 		return
+	if _cards_wanted():
+		_show_cards()
+		return
 	if Net.active:
 		rpc("net_open")
 	net_open()
+
+
+# ---------------------------------------------------------------- 0.31: карточка перед сменой
+var card_panel: PanelContainer
+
+
+func _cards_wanted() -> bool:
+	if "--nocard" in OS.get_cmdline_args() or Game.mode != "career" or Game.is_tut():
+		return false
+	return Game.day >= 2 and not Game.is_boss_day() and Game.card == ""
+
+
+func _show_cards() -> void:
+	var ids: Array = Game.CARDS.keys()
+	ids.shuffle()
+	if card_panel and is_instance_valid(card_panel):
+		card_panel.queue_free()
+	card_panel = PanelContainer.new()
+	card_panel.theme = shop_panel.theme
+	card_panel.rect_min_size = Vector2(560, 0)
+	card_panel.rect_position = Vector2(40, 40)
+	var v := VBoxContainer.new()
+	card_panel.add_child(v)
+	var t := Label.new()
+	t.add_font_override("font", font_big)
+	t.align = Label.ALIGN_CENTER
+	t.text = tr("Выбери карточку на смену")
+	UiTheme.banner(t)
+	v.add_child(t)
+	var h := HBoxContainer.new()
+	h.add_constant_override("separation", 8)
+	v.add_child(h)
+	for i in 3:
+		var id: String = ids[i]
+		var col := VBoxContainer.new()
+		col.rect_min_size = Vector2(176, 0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
+		var ip := "res://assets/ui/card_%s.png" % id
+		if ResourceLoader.exists(ip):
+			var tr_ := TextureRect.new()
+			tr_.texture = load(ip)
+			tr_.expand = true
+			tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr_.rect_min_size = Vector2(176, 72)
+			col.add_child(tr_)
+		var n := Label.new()
+		n.add_font_override("font", font_big)
+		n.align = Label.ALIGN_CENTER
+		n.autowrap = true
+		n.text = tr(Game.CARDS[id][0])
+		col.add_child(n)
+		var d := Label.new()
+		d.add_font_override("font", font_small)
+		d.autowrap = true
+		d.rect_min_size = Vector2(176, 60)
+		d.text = tr(Game.CARDS[id][1])
+		col.add_child(d)
+		var b := _button(col, tr("Взять"), "_pick_card", [id])
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+	shop_panel.get_parent().add_child(card_panel)
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	yield(get_tree(), "idle_frame")
+	if is_instance_valid(card_panel):
+		var vs: Vector2 = card_panel.get_parent().get_viewport().get_visible_rect().size
+		if card_panel.get_parent() is Control:
+			vs = card_panel.get_parent().rect_size
+		card_panel.rect_position = ((vs - card_panel.rect_size) / 2.0).floor()
+
+
+func _pick_card(id: String) -> void:
+	if card_panel and is_instance_valid(card_panel):
+		card_panel.queue_free()
+	card_panel = null
+	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	if Net.active:
+		rpc("net_card", id)
+	net_card(id)
+	if Net.active:
+		rpc("net_open")
+	net_open()
+
+
+remote func net_card(id: String) -> void:
+	Game.card = id
+	if net_client():
+		return
+	if id == "full":
+		total_customers = int(round(total_customers * 1.4))
+	elif id == "calm":
+		total_customers = int(max(4, round(total_customers * 0.7)))
+	elif id == "silence" and rare:
+		rare.event = ""
+	elif id == "night":
+		_night_later()
+
+
+func _night_later() -> void:
+	yield(get_tree().create_timer(18.0, false), "timeout")
+	if is_open and not shift_over and fun:
+		fun.overload()
 
 
 remote func net_open() -> void:
@@ -4094,6 +4258,10 @@ remote func net_open() -> void:
 		tut_step = -1
 	_tut_arrow_at(null)
 	_begin_shift()
+	if Game.card != "":
+		_flash(tr("Карточка смены: %s") % tr(Game.CARDS[Game.card][0]) + "\n" + tr(Game.CARDS[Game.card][1]), 4.0)
+		if hud_event.text == "":
+			hud_event.text = tr(Game.CARDS[Game.card][0])
 
 
 func _open_laptop(_b) -> void:
@@ -4916,6 +5084,8 @@ func _update_tips(delta: float) -> void:
 func _who(c) -> String:
 	if c != null and c == boss:
 		return tr("Тёмный Почтмейстер")
+	if c.has_meta("trait"):
+		return tr(KINDS[c.kind][0]) + " (" + tr(TRAITS[c.get_meta("trait")]) + ")"
 	return tr(KINDS[c.kind][0])
 
 
@@ -4935,6 +5105,9 @@ func _pick_kind() -> String:
 		for k in DISTRICT_KINDS[Game.district_idx()]:
 			if has_art(k):
 				own.append(k)
+	# 0.31: в первую смену только деревенские и самые простые гости, без гостей из дальних районов
+	if Game.mode == "career" and Game.day <= 1 and not own.empty():
+		return pick(own) if randf() < 0.75 else pick(["dwarf", "goblin", "witch"])
 	# свои клиенты района приходят чаще всего, потом любимцы района, потом все старые
 	if not own.empty() and randf() < 0.45:
 		return pick(own)
@@ -7733,6 +7906,42 @@ func _cat_test() -> void:
 		yield(get_tree().create_timer(0.2), "timeout")
 	print("cat state=", cat.state, " angry=", cat.angry_t)
 	_save(dir + "/cat_angry.png")
+	get_tree().quit()
+
+
+func _trait_test() -> void:
+	var kinds := []
+	for i in 40:
+		kinds.append(_pick_kind())
+	print("TRAIT kinds day", Game.day, ": ", kinds)
+	yield(get_tree().create_timer(1.0), "timeout")
+	if not is_open:
+		net_open()
+	var seen := {}
+	Engine.time_scale = 3.0
+	for k in 90:
+		yield(get_tree().create_timer(1.0), "timeout")
+		for c in customers:
+			if is_instance_valid(c) and not seen.has(c):
+				seen[c] = true
+				print("TRAIT ", _who(c), " scam=", c.scammer, " pat=", int(c.max_patience))
+	_save(OS.get_environment("SHOT_DIR") + "/trait.png")
+	get_tree().quit()
+
+
+func _card_test() -> void:
+	var dir := OS.get_environment("SHOT_DIR")
+	yield(get_tree().create_timer(1.5), "timeout")
+	print("CARD before total=", total_customers, " open=", is_open)
+	_flip_sign(null)
+	yield(get_tree().create_timer(0.5), "timeout")
+	_save(dir + "/cards.png")
+	print("CARD panel=", card_panel != null and is_instance_valid(card_panel), " rect=", card_panel.get_global_rect() if card_panel else "")
+	var want := OS.get_environment("CARD")
+	_pick_card(want if want != "" else "full")
+	yield(get_tree().create_timer(1.0), "timeout")
+	print("CARD after card=", Game.card, " total=", total_customers, " open=", is_open, " hud_event=", hud_event.text)
+	_save(dir + "/cards_after.png")
 	get_tree().quit()
 
 

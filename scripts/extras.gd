@@ -109,7 +109,7 @@ func _process(delta: float) -> void:
 			for p in main.parcels:
 				if is_instance_valid(p) and p.box_type == "mimic" and not p.delivered and p._mat:
 					p._mat.albedo_color = Color(1, 1, 1)
-	if not scan:
+	if not scan or Game.card == "nohints":
 		return
 	var k := 0.5 + 0.5 * sin(_t * 6.0)
 	var red := Color(1, 1, 1).linear_interpolate(Color(1, 0.35, 0.35), k)
