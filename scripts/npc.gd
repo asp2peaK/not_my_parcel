@@ -97,7 +97,19 @@ func _process(delta: float) -> void:
 			f = base + "2" if second and frames.has(base + "2") else base
 			sprite.flip_h = second and not frames.has(base + "2")
 		sprite.translation.y = base_y + abs(sin(_t * 9.0)) * 0.04
-		if hop_counter and abs(translation.z) < 0.6 and abs(translation.x) < 7.0:
+		var az: float = abs(translation.z)
+		if hop_counter and az < 0.95 and abs(translation.x) < 7.0 and frames.has("jump_air"):
+			# прыжок через стойку (лист 124): у стойки присел, над ней в воздухе, за ней приземлился
+			var toward: bool = mv.z * translation.z < 0.0  # движемся к стойке
+			if az < 0.6:
+				f = "jump_air"
+			else:
+				f = "jump_crouch" if toward else "jump_land"
+			sprite.flip_h = false
+			sprite.translation.y = frames[f].get_height() * PIXEL / 2.0
+			if az < 0.6:
+				sprite.translation.y += 1.15 * cos(translation.z / 0.6 * PI / 2.0)
+		elif hop_counter and az < 0.6 and abs(translation.x) < 7.0:
 			sprite.translation.y += 1.15 * cos(translation.z / 0.6 * PI / 2.0)
 	else:
 		# кадр другой высоты (сидит, спит): ставим ногами на пол

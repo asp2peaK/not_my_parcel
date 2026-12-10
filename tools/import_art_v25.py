@@ -38,7 +38,8 @@ def save(im, rel):
 s = os.path.join(SRC, "s114.png")
 if os.path.exists(s):
     g = cells(s, 3, 1)[0]
-    save(shrink(g[0], 96.0 / g[0].height), "assets/props/shame_board.png")
+    if not os.path.exists(os.path.join(SRC, "s125.png")):  # новая доска из листа 125
+        save(shrink(g[0], 96.0 / g[0].height), "assets/props/shame_board.png")
     save(shrink(g[1], 28.0 / g[1].height), "assets/ui/shame_star.png")
     save(shrink(g[2], 28.0 / g[2].height), "assets/ui/shame_box.png")
 
@@ -93,3 +94,16 @@ if os.path.exists(s):
     for im, id, h in zip(flat, ["mg_basket", "mg_basket_hit", "mg_crate", "mg_letter", "mg_plate", "mg_gold"],
                          [96, 96, 80, 32, 24, 32]):
         save(shrink(im, float(h) / im.height), "assets/props/%s.png" % id)
+
+# 0.32.2: прыжок голема (лист 124: присел / в воздухе / приземлился) и новая доска почёта (125)
+s = os.path.join(SRC, "s124.png")
+if os.path.exists(s):
+    g = cells(s, 3, 1)[0]
+    k = 88.0 / g[0].height  # присевший голем чуть ниже стоящего (стоит ~104 px)
+    for im, id in zip(g, ["jump_crouch", "jump_air", "jump_land"]):
+        save(shrink(im, k), "assets/chars/golem_%s.png" % id)
+
+s = os.path.join(SRC, "s125.png")
+if os.path.exists(s):
+    im = clean(Image.open(s)); im = im.crop(im.getbbox())
+    save(shrink(im, 104.0 / im.height), "assets/props/shame_board.png")

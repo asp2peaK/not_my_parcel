@@ -5,7 +5,7 @@ const SAVE_PATH := "user://save.json"  # слот 1 (старые сейвы о�
 const SLOTS := 5
 var slot := 1  # текущий слот сохранения 1..5
 var tut_replay := false  # обучение, запущенное заново из меню: ничего не сохраняет
-const VERSION := "0.32.1"
+const VERSION := "0.32.2"
 # демоверсия: экспорт с фичей "demo" (пресеты "* Demo") или запуск с --demo
 const DEMO_DAYS := 3
 const STORE_APP_ID := 0  # App ID полной версии в Steam, когда появится

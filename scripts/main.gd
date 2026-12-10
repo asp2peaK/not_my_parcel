@@ -1853,7 +1853,8 @@ func _spawn_customer() -> bool:
 func _char_frames(kind: String) -> Dictionary:
 	var fr := {}
 	for f in ["idle", "happy", "angry", "walk", "walk2", "back", "back_walk", "back_walk2", "run",
-			"hold", "point", "carry", "carry2", "back_carry", "back_carry2", "steal", "sleep", "sleep2", "wake", "zzz"]:
+			"hold", "point", "carry", "carry2", "back_carry", "back_carry2", "steal", "sleep", "sleep2", "wake", "zzz",
+			"jump_crouch", "jump_air", "jump_land"]:
 		var path := "res://assets/chars/%s_%s.png" % [kind, f]
 		if ResourceLoader.exists(path):
 			var t: Texture = load(path)
@@ -4538,13 +4539,13 @@ func _update_shame_board() -> void:
 	var star := t.find(tr("Лучший работник: %s — выдал %d").split("%s")[0]) >= 0
 	var oops := t.find(tr("Растяпа смены: %s — косяков: %d").split("%s")[0]) >= 0 \
 			or t.find(tr("Отдал посылку мошеннику: %s").split("%s")[0]) >= 0
-	for b in [[star, "shame_star", -0.22], [oops, "shame_box", 0.22]]:
+	for b in [[star, "shame_star", -0.137], [oops, "shame_box", 0.133]]:  # 0.32.2: в пустые рамки новой доски (лист 125)
 		if b[0] and ResourceLoader.exists("res://assets/ui/%s.png" % b[1]):
 			var sp := Sprite3D.new()
 			sp.texture = load("res://assets/ui/%s.png" % b[1])
-			sp.pixel_size = 0.2 / sp.texture.get_height()
+			sp.pixel_size = 0.17 / sp.texture.get_height()
 			sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-			sp.translation = Vector3(b[2], -0.3, 0.02)
+			sp.translation = Vector3(b[2], -0.102, 0.02)
 			shame_board.add_child(sp)
 
 

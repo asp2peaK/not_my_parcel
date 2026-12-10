@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.32.2", "Прыжок голема и новая доска почёта",
+		"- Голем по-настоящему прыгает через стойку: приседает, взлетает, приземляется с пылью.\n- Новая доска почёта и позора: грифельная, с венком и рамками для звезды и коробки.",
+		"Golem jump and a new honor board",
+		"- The golem really jumps over the counter: crouches, flies, lands in a puff of dust.\n- A new honor and shame board: a chalkboard with a wreath and frames for the star and the box."],
 	["0.32.1", "Правки после теста 0.32",
 		"- Итоги смены: кнопки теперь внутри окна под текстом и больше не налезают на него.\n- Штраф при пустой кассе смены снимается из банка (раньше выгнать честного клиента с пустой кассой было бесплатно).\n- Клиентов больше с первой смены (~8 в 1-ю, ~20 к 10-й, ~55 к 30-й), наплывы со 2-й смены и крупнее, обеденный и вечерний час пик.\n- Почтовая корзина висит на задней стене, ящик стоит под ней на полу, свёрток в руке нормального размера.\n- Доска позора больше не висит в воздухе, если купить пристройку справа.\n- Голем перепрыгивает стойку, а не проходит сквозь неё, и не стоит в стене. Гоблин-помощник не залезает в стойку.\n- Позолота стойки больше не слепит.\n- Подсказка про огоньки в темноте, подсказка после покупки красок.\n- После Alt+Tab подсказки снова появляются.",
 		"Fixes after the 0.32 playtest",
@@ -144,6 +148,8 @@ const NEWS := [
 
 # 0.30: новости на немецком и испанском (версия: [заголовок, текст]); нет записи — показываем английскую
 const NEWS_DE := {
+	"0.32.2": ["Golemsprung und neue Ehrentafel",
+		"- Der Golem springt jetzt wirklich über die Theke: geht in die Hocke, fliegt, landet mit Staubwolke.\n- Neue Ehren- und Schandtafel: eine Kreidetafel mit Lorbeerkranz und Rahmen für Stern und Kiste."],
 	"0.32.1": ["Korrekturen nach dem 0.32-Test",
 		"- Schichtergebnis: die Knöpfe sind jetzt im Fenster unter dem Text und verdecken ihn nicht mehr.\n- Eine Strafe bei leerer Schichtkasse wird von der Bank abgezogen (vorher war ein ehrlicher Kunde bei leerer Kasse gratis rauszuwerfen).\n- Mehr Kunden ab Schicht 1 (~8 in der 1., ~20 in der 10., ~55 in der 30.), Andrang ab Schicht 2 und größer, Mittags- und Abend-Stoßzeit.\n- Der Postkorb hängt an der Rückwand, die Kiste steht darunter am Boden, die Rolle in der Hand hat normale Größe.\n- Die Schandtafel schwebt nicht mehr in der Luft, wenn man den rechten Anbau kauft.\n- Der Golem springt über die Theke statt hindurchzulaufen und steht nicht mehr in der Wand. Der Goblin-Helfer klettert nicht mehr in die Theke.\n- Die Vergoldung der Theke blendet nicht mehr.\n- Tipp zu den Lichtern im Dunkeln, Tipp nach dem Kauf der Farben.\n- Nach Alt+Tab erscheinen die Hinweise wieder."],
 	"0.32": ["Postkorb und Taschenlampen",
@@ -164,6 +170,8 @@ const NEWS_DE := {
 		"- Auf dem Beleg stehen jetzt die Nummer auf dem Beleg und die Nummer, die der Kunde genannt hat."],
 }
 const NEWS_ES := {
+	"0.32.2": ["Salto del gólem y nuevo tablón de honor",
+		"- El gólem salta de verdad el mostrador: se agacha, vuela y aterriza con una nube de polvo.\n- Nuevo tablón de honor y vergüenza: una pizarra con corona de laurel y marcos para la estrella y la caja."],
 	"0.32.1": ["Correcciones tras la prueba de la 0.32",
 		"- Resultados del turno: los botones están ahora dentro de la ventana bajo el texto y ya no lo tapan.\n- Una multa con la caja del turno vacía se cobra del banco (antes echar a un cliente honrado con la caja vacía salía gratis).\n- Más clientes desde el turno 1 (~8 en el 1.º, ~20 en el 10.º, ~55 en el 30.º), avalanchas desde el turno 2 y más grandes, hora punta al mediodía y por la tarde.\n- La cesta de correo cuelga en la pared del fondo, la caja está debajo en el suelo y el rollo en la mano tiene tamaño normal.\n- El muro de la vergüenza ya no flota si compras la ampliación derecha.\n- El gólem salta el mostrador en vez de atravesarlo y ya no está dentro de la pared. El goblin ayudante ya no se mete en el mostrador.\n- El dorado del mostrador ya no deslumbra.\n- Consejo sobre las luces en la oscuridad y tras comprar pinturas.\n- Las pistas vuelven tras Alt+Tab."],
 	"0.32": ["Cesta de correo y linternas",
