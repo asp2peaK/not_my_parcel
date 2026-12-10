@@ -1208,5 +1208,7 @@
  "растяпа": "scatterbrain",
  "растяпа извиняется": "scatterbrain apologizes",
  "скряга": "penny-pincher",
- "торопыга": "in a hurry"
+ "торопыга": "in a hurry",
+ "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "GAME OVER!\n\nThird missed tribute in a row. Goldscale took the shop.\nYou made it to shift %d.",
+ "Третий раз — и пункт отберут!": "A third time and you lose the shop!"
 }

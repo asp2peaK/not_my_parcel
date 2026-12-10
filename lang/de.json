@@ -1208,5 +1208,7 @@
  "растяпа": "Schussel",
  "растяпа извиняется": "Schussel entschuldigt sich",
  "скряга": "Geizhals",
- "торопыга": "Eilig"
+ "торопыга": "Eilig",
+ "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "SPIEL VORBEI!\n\nDritter Tribut in Folge verpasst. Goldschuppe hat den Laden übernommen.\nDu hast es bis Schicht %d geschafft.",
+ "Третий раз — и пункт отберут!": "Beim dritten Mal ist der Laden weg!"
 }

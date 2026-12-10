@@ -2558,7 +2558,11 @@ func _settle_quota() -> String:
 	Game.quota_miss += 1
 	Game.add_rep(-10)
 	var t2 := tr("ДАНЬ ЗЛАТОЧЕШУЮ: не хватило %d монет!\nДолг с надбавкой (%d) добавлен к следующей дани. Репутация -10.") % [short, Game.quota_debt]
-	if Game.quota_miss >= 2:
+	if Game.quota_miss >= 3:
+		# 0.31.1: третий раз подряд без дани — конец карьеры
+		_hardcore_fired(tr("КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d."), false)
+		return "FIRED"
+	if Game.quota_miss == 2:
 		var best := ""
 		var best_p := -1
 		for id in Game.upgrades:
@@ -2572,7 +2576,7 @@ func _settle_quota() -> String:
 		if best != "":
 			Game.upgrades[best] = Game.bought(best) - 1
 			t2 += "\n" + tr("Второй раз подряд! Дракон забрал улучшение: %s (уровень -1).") % tr(Game.UPGRADES[best][0])
-		Game.quota_miss = 0
+		t2 += "\n" + tr("Третий раз — и пункт отберут!")
 	Sfx.play("reject", 0.0, -2.0)
 	return t2
 
@@ -7757,18 +7761,18 @@ func _hardcore_check() -> void:
 		_hardcore_fired()
 
 
-func _hardcore_fired(reason := "") -> void:
+func _hardcore_fired(reason := "", hc := true) -> void:
 	hc_fired = true
 	shift_over = true
 	Sfx.play("shift_end", 0.0, -2.0)
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	var reached := Game.day
-	var record := reached > Game.hc_best and Game.records_ok()
-	if Game.records_ok():
+	var record := hc and reached > Game.hc_best and Game.records_ok()
+	if hc and Game.records_ok():
 		Game.hc_best = max(Game.hc_best, reached)
 	# карьера сначала, рекорд остаётся
 	var best := Game.hc_best
-	Game.new_game(true)
+	Game.new_game(hc)
 	Game.hc_best = best
 	Game.tutorial_done = true
 	Game.phase = "closed"
@@ -7779,7 +7783,8 @@ func _hardcore_fired(reason := "") -> void:
 		if b is Control:
 			b.visible = false
 	var txt := (reason if reason != "" else tr("УВОЛЕН!\n\nТри злых клиента за смену. Гильдия забрала ключи.\nТы дошёл до смены %d.")) % reached
-	txt += "\n" + (tr("НОВЫЙ РЕКОРД ХАРДКОРА!") if record else tr("Рекорд: смена %d") % Game.hc_best)
+	if hc:
+		txt += "\n" + (tr("НОВЫЙ РЕКОРД ХАРДКОРА!") if record else tr("Рекорд: смена %d") % Game.hc_best)
 	txt += "\n\n" + tr("Карьера начнётся заново с первой смены.")
 	hud_panel_text.text = txt
 	hud_panel_side.text = ""
@@ -8745,12 +8750,15 @@ func _order_test() -> void:
 func _quota_test() -> void:
 	yield(get_tree().create_timer(1.0), "timeout")
 	Game.upgrades = {"shelf": 2, "golem": 1}
-	for case in [[3, 100, 80], [3, 100, 30], [6, 0, 50], [6, 600, 300]]:
+	for case in [[3, 100, 80], [3, 100, 30], [6, 0, 50], [9, 0, 10], [12, 600, 300]]:
 		Game.day = case[0]
 		Game.bank = case[1]
 		money = case[2]
 		print("QUOTA day=", Game.day, " line='", _quota_line(), "'")
 		var t := _settle_quota()
+		if t == "FIRED":
+			print("QUOTA FIRED day now=", Game.day, " hardcore=", Game.hardcore, " panel=", hud_panel_text.text.replace("\n", " | "))
+			break
 		print("QUOTA -> bank=", Game.bank, " money=", money, " debt=", Game.quota_debt, " miss=", Game.quota_miss, " tokens=", Game.tokens, " up=", Game.upgrades, "\n  ", t.replace("\n", " | "))
 	for d in [1, 2, 3, 5, 10, 20, 30]:
 		Game.day = d

@@ -1208,5 +1208,7 @@
  "растяпа": "despistado",
  "растяпа извиняется": "el despistado se disculpa",
  "скряга": "tacaño",
- "торопыга": "con prisa"
+ "торопыга": "con prisa",
+ "КОНЕЦ ИГРЫ!\n\nТретий раз подряд без дани. Златочешуй забрал пункт.\nТы дошёл до смены %d.": "¡FIN DEL JUEGO!\n\nTercer tributo seguido sin pagar. Escamadorada se quedó con el local.\nLlegaste al turno %d.",
+ "Третий раз — и пункт отберут!": "¡A la tercera te quitan el local!"
 }
