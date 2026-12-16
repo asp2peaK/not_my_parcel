@@ -1931,7 +1931,7 @@ func _spawn_customer() -> bool:
 		else:
 			_spawn_customer_later(rand_range(4.0, 8.0))
 	# вторая поставка в середине смены
-	if not wave2_done and spawned >= total_customers / 2:
+	if not wave2_done and (spawned >= total_customers / 2 or (clock_mode() and shift_t >= SHIFT_SEC * 0.5)):
 		wave2_done = true
 		_portal_wave_later(3.0, incoming.size())
 	return true
@@ -4898,6 +4898,8 @@ func _turn_shelf(si: int) -> void:
 
 
 func _rotate_carried() -> void:
+	if not carrying:
+		return
 	if carry_kind == "shelf":
 		_turn_shelf(carry_shelf)
 	else:
@@ -6569,7 +6571,7 @@ func _test7() -> void:
 	yield(get_tree().create_timer(3.0), "timeout")
 	_save(dir + "/t7_helper.png")
 	yield(get_tree().create_timer(9.0), "timeout")
-	print("helper busy=", helper.busy, " served=", served, " money=", money)
+	print("helper busy=", helper.busy if helper else "no helper upgrade", " served=", served, " money=", money)
 	get_tree().quit()
 
 
@@ -7081,6 +7083,7 @@ func _test12() -> void:
 	_shop_tab("decor")
 	yield(get_tree().create_timer(0.3), "timeout")
 	_save(dir + "/v9_laptop_shop.png")
+	Game.bank = max(Game.bank, 999)
 	_buy_decor("plant")
 	_close_laptop()
 	yield(get_tree().create_timer(0.5), "timeout")
@@ -7406,6 +7409,7 @@ func _movetest() -> void:
 	var dir := OS.get_environment("SHOT_DIR")
 	yield(get_tree().create_timer(1.5), "timeout")
 	_flash("", 0.01)
+	is_open = false  # переставлять можно только в закрытом пункте
 	var cp = parcels[0]
 	cp.global_transform.origin = cage_root.global_transform.origin + Vector3(0, 0.3, 0)
 	yield(get_tree().create_timer(1.0), "timeout")
