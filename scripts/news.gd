@@ -3,6 +3,10 @@ extends Reference
 # Новая версия — добавь запись в начало списка (не больше 5 штук показываем).
 
 const NEWS := [
+	["0.32.3", "Правки кооператива и мелочи",
+		"- Кооп: напарник ставит коробку на полку по E туда, куда смотрит (раньше она падала у него из рук).\n- Кооп: коробка больше не застревает у гостя в руке, гостя не выкидывает сквозь пол, если смотреть вниз с коробкой.\n- Кооп: зашедший заново игрок видит текущее событие и карточку смены.\n- Кооп: звонок напарника слышно всем, и он зовёт клиента. Свиток в руке напарника и его бросок теперь видно.\n- Кооп: монеты в углу — общая касса смены, а не банк из своей карьеры.\n- Если все клиенты на сегодня ушли раньше 21:00, смена заканчивается досрочно.\n- На весь экран игра идёт в родном разрешении монитора, без пиксельной картинки.\n- Клиенты в очереди больше не шагают на месте.\n- Коробка в руках не уходит под ноги, когда смотришь вниз.\n- Темнота ещё темнее.\n- Одна и та же фраза клиента не повторяется два раза подряд.",
+		"Co-op fixes and small things",
+		"- Co-op: your partner puts a box on a shelf with E where they look (it used to drop from their hands).\n- Co-op: a box no longer gets stuck in a guest's hand, and a guest no longer falls through the floor when looking down with a box.\n- Co-op: a player who rejoins sees the current event and shift card.\n- Co-op: everyone hears the partner's desk bell, and it calls a customer. The partner's letter roll and throw are now visible.\n- Co-op: the coins in the corner are the shared shift till, not your own career bank.\n- If all of today's customers are gone before 21:00, the shift ends early.\n- Fullscreen runs at the monitor's native resolution, no more pixelated picture.\n- Customers in the queue no longer walk in place.\n- The box in your hands no longer goes under your feet when you look down.\n- The darkness is even darker.\n- A customer's line no longer repeats twice in a row."],
 	["0.32.2", "Прыжок голема и новая доска почёта",
 		"- Голем по-настоящему прыгает через стойку: приседает, взлетает, приземляется с пылью.\n- Новая доска почёта и позора: грифельная, с венком и рамками для звезды и коробки.",
 		"Golem jump and a new honor board",
@@ -148,6 +152,8 @@ const NEWS := [
 
 # 0.30: новости на немецком и испанском (версия: [заголовок, текст]); нет записи — показываем английскую
 const NEWS_DE := {
+	"0.32.3": ["Koop-Korrekturen und Kleinigkeiten",
+		"- Koop: dein Partner stellt eine Kiste mit E dorthin ins Regal, wo er hinschaut (vorher fiel sie ihm aus den Händen).\n- Koop: eine Kiste bleibt dem Gast nicht mehr in der Hand hängen, und er fällt nicht mehr durch den Boden, wenn er mit Kiste nach unten schaut.\n- Koop: wer neu beitritt, sieht das aktuelle Ereignis und die Schichtkarte.\n- Koop: alle hören die Thekenglocke des Partners, und sie ruft einen Kunden. Die Briefrolle in seiner Hand und sein Wurf sind jetzt zu sehen.\n- Koop: die Münzen in der Ecke sind die gemeinsame Schichtkasse, nicht die eigene Bank.\n- Sind alle Kunden des Tages vor 21:00 weg, endet die Schicht früher.\n- Im Vollbild läuft das Spiel in der nativen Auflösung des Monitors, ohne pixeliges Bild.\n- Kunden in der Schlange laufen nicht mehr auf der Stelle.\n- Die Kiste in der Hand rutscht beim Blick nach unten nicht mehr unter die Füße.\n- Die Dunkelheit ist noch dunkler.\n- Derselbe Kundensatz kommt nicht mehr zweimal hintereinander."],
 	"0.32.2": ["Golemsprung und neue Ehrentafel",
 		"- Der Golem springt jetzt wirklich über die Theke: geht in die Hocke, fliegt, landet mit Staubwolke.\n- Neue Ehren- und Schandtafel: eine Kreidetafel mit Lorbeerkranz und Rahmen für Stern und Kiste."],
 	"0.32.1": ["Korrekturen nach dem 0.32-Test",
@@ -170,6 +176,8 @@ const NEWS_DE := {
 		"- Auf dem Beleg stehen jetzt die Nummer auf dem Beleg und die Nummer, die der Kunde genannt hat."],
 }
 const NEWS_ES := {
+	"0.32.3": ["Arreglos del cooperativo y detalles",
+		"- Cooperativo: tu compañero pone una caja en la estantería con E donde mira (antes se le caía de las manos).\n- Cooperativo: una caja ya no se queda atascada en la mano del invitado, y ya no cae a través del suelo al mirar abajo con una caja.\n- Cooperativo: quien vuelve a entrar ve el evento actual y la carta del turno.\n- Cooperativo: todos oyen el timbre del compañero y llama a un cliente. Ahora se ve el rollo en su mano y su lanzamiento.\n- Cooperativo: las monedas de la esquina son la caja común del turno, no tu banco.\n- Si todos los clientes del día se van antes de las 21:00, el turno termina antes.\n- En pantalla completa el juego va a la resolución nativa del monitor, sin imagen pixelada.\n- Los clientes en la cola ya no caminan en el sitio.\n- La caja en las manos ya no se mete bajo los pies al mirar abajo.\n- La oscuridad es aún más oscura.\n- La misma frase de un cliente ya no se repite dos veces seguidas."],
 	"0.32.2": ["Salto del gólem y nuevo tablón de honor",
 		"- El gólem salta de verdad el mostrador: se agacha, vuela y aterriza con una nube de polvo.\n- Nuevo tablón de honor y vergüenza: una pizarra con corona de laurel y marcos para la estrella y la caja."],
 	"0.32.1": ["Correcciones tras la prueba de la 0.32",

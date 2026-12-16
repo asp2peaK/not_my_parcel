@@ -139,6 +139,7 @@ const QUEUE_MAX := 5
 var shift_t := 0.0
 var next_spawn := 0.0
 var spawn_gap := 30.0
+var early_t := 0.0
 var burst_left := 0  # сколько ещё клиентов придут подряд (наплыв)
 var queue := []  # клиенты в очереди у окна (по порядку)
 var queue_n := 0  # длина очереди для HUD (у гостя приходит от хоста)
@@ -420,6 +421,8 @@ func _ready() -> void:
 		_order_test()
 	if "--quotatest" in OS.get_cmdline_args():
 		_quota_test()
+	if "--shelfcoop" in OS.get_cmdline_args():
+		_shelf_coop_test()
 	if "--painttest" in OS.get_cmdline_args():
 		_paint_test()
 	if "--uicheck" in OS.get_cmdline_args():
@@ -1567,6 +1570,18 @@ func _update_clock(delta: float) -> void:
 	var hour_before := int((shift_t - delta) / (SHIFT_SEC / 12.0))
 	if int(shift_t / (SHIFT_SEC / 12.0)) != hour_before:
 		_refresh_hud()
+	if shift_t < SHIFT_SEC and spawned >= total_customers and customers.empty() and not Game.is_boss_day() and served > 0:
+		# 0.32.3: все клиенты на сегодня уже ушли — не ждём 21:00 впустую, закрываемся досрочно
+		early_t += delta
+		if early_t >= 4.0:
+			early_t = 0.0
+			shift_t = SHIFT_SEC
+			total_customers = spawned
+			_flash(tr("Клиенты на сегодня кончились — закрываемся пораньше!"), 3.0)
+			_refresh_hud()
+			_end_shift()
+		return
+	early_t = 0.0
 	if shift_t < SHIFT_SEC:
 		if spawned < total_customers and shift_t >= next_spawn:
 			if _spawn_customer():
@@ -1777,7 +1792,12 @@ func _spawn_customer() -> bool:
 	for l in KINDS[kind][1]:
 		opts.append(tr(l))
 	opts += Mods.lines_for(kind, Settings.lang)
+	# 0.32.3: одна и та же фраза два раза подряд у одного вида (Мага приходит редко — повтор бросался в глаза)
+	var last_key := "last_line_" + kind
+	if opts.size() > 1 and Game.has_meta(last_key):
+		opts.erase(Game.get_meta(last_key))
 	var fmt: String = pick(opts)
+	Game.set_meta(last_key, fmt)
 	var line: String = fmt % disp(p.code)
 	if is_boss:
 		line = tr("Я — Тёмный Почтмейстер. Мне %s. И это только начало.") % disp(p.code)
@@ -3184,7 +3204,7 @@ func _dragon_fire(c) -> void:
 
 func _blackout() -> void:
 	for l in lamps:
-		l.light_energy *= 0.12
+		l.light_energy *= 0.05
 	for ln in lanterns:
 		ln[1].visible = false
 		ln[0].modulate = Color(0.35, 0.3, 0.3)
@@ -3192,7 +3212,7 @@ func _blackout() -> void:
 	# HUD и реплики клиентов видно, так что играть можно
 	var we = get_node_or_null("WorldEnv")
 	if we and we.environment:
-		we.environment.ambient_light_energy *= 0.15
+		we.environment.ambient_light_energy *= 0.06
 	var dl := CanvasLayer.new()
 	dl.layer = 0
 	add_child(dl)
@@ -3202,8 +3222,8 @@ func _blackout() -> void:
 	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
-uniform float dark = 0.93;
-uniform float r = 0.24;
+uniform float dark = 0.985;
+uniform float r = 0.2;
 void fragment() {
 	vec2 uv = SCREEN_UV - vec2(0.5);
 	uv.x *= SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
@@ -4084,14 +4104,19 @@ func _set_meter(m: Control, k: float) -> void:
 
 
 func _refresh_hud() -> void:
+	# 0.32.3: в коопе у гостя свой банк из своей карьеры — показывать его рядом с общей кассой было
+	# неверно. В коопе во время смены у всех одна и та же касса смены, в закрытом пункте у гостя — его кошелёк
+	var coins: int = Game.bank + money
+	if Net.active:
+		coins = money if is_open else (Game.bank if Net.is_host else Settings.wallet)
 	if not is_open and Game.phase == "closed":
-		hud_stats.text = tr("%d    Смена %d    Реп. %d    ПУНКТ ЗАКРЫТ") % [Game.bank, Game.day, Game.rep]
+		hud_stats.text = tr("%d    Смена %d    Реп. %d    ПУНКТ ЗАКРЫТ") % [coins if Net.active else Game.bank, Game.day, Game.rep]
 	elif Game.mode == "chaos":
 		hud_stats.text = tr("%d    ХАОС    Выдано: %d    Клиент %d/%d") % [money, served, spawned, total_customers]
 	else:
-		hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    Клиент %d/%d") % [Game.bank + money, Game.day, Game.rep, served, spawned, total_customers]
+		hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    Клиент %d/%d") % [coins, Game.day, Game.rep, served, spawned, total_customers]
 		if clock_mode():
-			hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    %s") % [Game.bank + money, Game.day, Game.rep, served, clock_text()]
+			hud_stats.text = tr("%d    Смена %d    Реп. %d    Выдано: %d    %s") % [coins, Game.day, Game.rep, served, clock_text()]
 			if not net_client():
 				queue_n = queue.size()
 			if queue_n > 0:
@@ -4525,6 +4550,7 @@ func _mg_take(_b) -> void:
 func _setup_minigame() -> void:
 	yield(get_tree(), "physics_frame")
 	minigame = load("res://scripts/minigame.gd").new()
+	minigame.name = "Minigame"  # одно имя у всех игроков: по нему ходят rpc свёртков
 	add_child(minigame)
 	minigame.setup(self)
 
@@ -4596,6 +4622,9 @@ func _read_board(_b) -> void:
 
 func _ring_desk(b) -> void:
 	Sfx.play_at("doorbell", b.global_transform.origin, 0.4, 2.0)
+	if Net.active:
+		# 0.32.3: звонок слышат все, а звонок гостя зовёт клиента у хоста (раньше был слышен только самому)
+		rpc("net_bell", b.global_transform.origin)
 	if not maga_pending:
 		# пасхалка: 5 звонков подряд, пока закрыто
 		var now := OS.get_ticks_msec()
@@ -4613,6 +4642,17 @@ func _ring_desk(b) -> void:
 					_flash(tr("Пи?.. Мышка выходит только в одиночной карьере."), 3.0)
 				else:
 					_flash(tr("Пи?.. Мышка прячется, пока пункт открыт. Позвони так, когда закроешь."), 3.0)
+	if not net_client():
+		_ring_call()
+
+
+remote func net_bell(at: Vector3) -> void:
+	Sfx.play_at("doorbell", at, 0.4, 2.0)
+	if Net.is_host:
+		_ring_call()
+
+
+func _ring_call() -> void:
 	if not is_open or shift_over or net_client():
 		return
 	if spawned >= total_customers:
@@ -6483,6 +6523,14 @@ func _net_tick(delta: float) -> void:
 				if is_instance_valid(p) and not p.delivered:
 					alive.append(p.code)
 			rpc("net_state", alive, money, served, spawned, total_customers, shift_t, queue.size())
+			# 0.32.3: сверка «что у кого в руках» — иначе коробка могла навсегда застрять у гостя в руке
+			for hid in remote_hold:
+				if hid in get_tree().get_network_connected_peers():
+					var hc := []
+					for b in remote_hold[hid]:
+						if is_instance_valid(b) and not b.delivered:
+							hc.append(b.code)
+					rpc_id(hid, "net_hold_sync", hc)
 		# коробки в руках у других игроков
 		for id in remote_hold:
 			var av = avatars.get(id)
@@ -6512,6 +6560,11 @@ func _net_tick(delta: float) -> void:
 			if is_instance_valid(p) and p.has_meta("net_to") and not p in player.stack:
 				var t: Transform = p.get_meta("net_to")
 				p.global_transform = p.global_transform.interpolate_with(t, min(1.0, 15.0 * delta))
+
+
+remote func net_hold_sync(codes: Array) -> void:
+	if get_tree().get_rpc_sender_id() == 1 and player:
+		player.hold_sync(codes)
 
 
 func _avatar(id: int):
@@ -6677,18 +6730,25 @@ remote func net_grab_ok(code: String) -> void:
 		player.grab_local(p)
 
 
-remote func net_req_release(code: String, throw: bool, charge: float, dir: Vector3, vel: Vector3) -> void:
+remote func net_req_release(code: String, throw: bool, charge: float, dir: Vector3, vel: Vector3, has_spot := false, spot := Vector3.ZERO) -> void:
 	if not Net.is_host:
 		return
 	var id := get_tree().get_rpc_sender_id()
 	var p = _parcel_by_code(code)
-	if p == null or not remote_hold.has(id):
+	if p == null or not remote_hold.has(id) or not p in remote_hold[id]:
 		return
 	remote_hold[id].erase(p)
 	p.held = false
 	p.mode = RigidBody.MODE_RIGID
 	p.sleeping = false
 	p.linear_velocity = Vector3(vel.x, 0, vel.z)
+	if has_spot and not throw:
+		var av = avatars.get(id)
+		var ok: bool = av == null or av.global_transform.origin.distance_to(spot) < 4.0
+		if ok:
+			p.global_transform = Transform(Basis(Vector3.UP, av.rotation.y if av else 0.0), spot)
+			p.linear_velocity = Vector3.ZERO
+			p.angular_velocity = Vector3.ZERO
 	if throw:
 		p.thrown = true
 		p.set_meta("thrower", id)
@@ -7827,6 +7887,10 @@ remote func net_hello_ready() -> void:
 				c.get_meta("target") if c.has_meta("target") else c.global_transform.origin,
 				c.scammer, c.fake, c.receipt_code])
 	rpc_id(id, "net_catchup", arr, cs, money, served, spawned, total_customers)
+	if Game.card != "":
+		rpc_id(id, "net_card", Game.card)
+	if rare and rare.has_method("catchup"):
+		rare.catchup(id)
 	if get_tree().paused:
 		rpc_id(id, "net_pause", true)
 	if drop_wait:
@@ -9059,6 +9123,44 @@ func _order_test() -> void:
 			yield(get_tree().create_timer(0.6), "timeout")
 			print("ORDER near hud='", hud_order.text, "'")
 			break
+	get_tree().quit()
+
+
+func _shelf_coop_test() -> void:
+	# 0.32.3: гость берёт коробку и ставит на полку по E — хост должен поставить её туда же
+	if not net_client():
+		print("SC host main ready active=", Net.active, " host=", Net.is_host, " path=", get_path())
+		yield(get_tree().create_timer(3.0), "timeout")
+		if not is_open:
+			net_open()
+		print("SC host open=", is_open, " parcels=", parcels.size())
+		yield(get_tree().create_timer(22.0), "timeout")
+		get_tree().quit()
+		return
+	yield(get_tree().create_timer(7.0), "timeout")
+	var p = null
+	for q in parcels:
+		if is_instance_valid(q) and not q.held and not q.delivered and not q.duo and q.box_type in ["normal", "heavy", "fragile"]:
+			p = q
+			break
+	print("SC client parcels=", parcels.size(), " pick=", p.code if p else "none")
+	if p == null:
+		get_tree().quit()
+		return
+	print("SC peer=", get_tree().network_peer != null, " status=", get_tree().network_peer.get_connection_status() if get_tree().network_peer else -1, " path=", get_path())
+	rpc_id(1, "net_req_grab", p.code)
+	yield(get_tree().create_timer(1.0), "timeout")
+	print("SC holding=", player.stack.size())
+	var sh: Dictionary = shelves[shelves.size() - 1]
+	var tgt: Vector3 = sh["pos"] + Vector3(0.3, 0.9 + 0.1, 0)
+	_aim_at(tgt, sh["pos"] + Vector3(0.3, 0.05, 1.3))
+	yield(get_tree().create_timer(0.5), "timeout")
+	print("SC spot=", player.place_spot(p))
+	player.release(false)
+	yield(get_tree().create_timer(2.5), "timeout")
+	print("SC after: pos=", p.global_transform.origin, " shelf_at=", _shelf_at(p.global_transform.origin), " target shelf=", shelves.size() - 1, " held=", p.held)
+	yield(get_tree().create_timer(2.0), "timeout")
+	print("SC stack=", player.stack.size())
 	get_tree().quit()
 
 

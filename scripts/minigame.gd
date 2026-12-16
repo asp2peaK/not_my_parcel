@@ -101,6 +101,8 @@ func take() -> void:
 		hand.render_priority = 10
 		hand.translation = Vector3(0.2, -0.17, -0.42)
 		main.player.cam.add_child(hand)
+	if Net.active:
+		rpc("net_hold", true, gold)
 	hand.texture = main.tex("props/" + ("mg_gold" if gold else "mg_letter"), false)
 	hand.pixel_size = (0.11 if gold else 0.13) / hand.texture.get_height()
 	hand.visible = true
@@ -138,7 +140,66 @@ func throw(charge: float) -> void:
 	b.linear_velocity = fwd * lerp(4.0, 11.0, charge) + Vector3(0, 1.2, 0)
 	b.angular_velocity = Vector3(rand_range(-6, 6), rand_range(-6, 6), 0)
 	Sfx.play("whoosh", 0.1, -6.0)
+	if Net.active:
+		rpc("net_hold", false, gold)
+		rpc("net_throw", b.global_transform.origin, b.linear_velocity, gold)
 	_fly(b)
+
+
+# 0.32.3: напарники видят свёрток в руке у фигурки и сам бросок (раньше всё было видно только бросающему)
+var _held_by := {}  # id игрока -> спрайт свёртка у его фигурки
+
+
+remote func net_hold(on: bool, g: bool) -> void:
+	var id := get_tree().get_rpc_sender_id()
+	var av = main.avatars.get(id)
+	if av == null or not is_instance_valid(av):
+		return
+	var s: Sprite3D = _held_by.get(id)
+	if s == null or not is_instance_valid(s):
+		s = Sprite3D.new()
+		s.billboard = SpatialMaterial.BILLBOARD_ENABLED
+		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		main.add_child(s)
+		_held_by[id] = s
+	s.texture = main.tex("props/" + ("mg_gold" if g else "mg_letter"), false)
+	s.pixel_size = (0.11 if g else 0.13) / s.texture.get_height()
+	s.visible = on
+
+
+remote func net_throw(at: Vector3, vel: Vector3, g: bool) -> void:
+	var b := RigidBody.new()
+	b.mass = 0.2
+	b.collision_layer = 64
+	b.collision_mask = 1
+	var cs := CollisionShape.new()
+	var sh := BoxShape.new()
+	sh.extents = Vector3(0.06, 0.04, 0.06)
+	cs.shape = sh
+	b.add_child(cs)
+	var s := Sprite3D.new()
+	s.texture = main.tex("props/" + ("mg_gold" if g else "mg_letter"), false)
+	s.pixel_size = (0.11 if g else 0.13) / s.texture.get_height()
+	s.billboard = SpatialMaterial.BILLBOARD_ENABLED
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	b.add_child(s)
+	main.add_child(b)
+	b.global_transform.origin = at
+	b.linear_velocity = vel
+	Sfx.play_at("whoosh", at, 0.1, -6.0)
+	# только картинка: очки и монеты считает сам бросающий
+	var t := 0.0
+	while t < 2.5 and is_instance_valid(b):
+		yield(get_tree(), "physics_frame")
+		t += get_physics_process_delta_time()
+		var d: Vector3 = b.global_transform.origin - mouth
+		var side := d - normal * d.dot(normal)
+		if abs(d.dot(normal)) < 0.22 and Vector2(side.x, side.z).length() < 0.26 and abs(d.y) < 0.16 and b.linear_velocity.y < 0.5:
+			basket.texture = main.tex("props/mg_basket_hit", false)
+			_hit_t = 0.5
+			break
+	if is_instance_valid(b):
+		b.queue_free()
 
 
 func _fly(b: RigidBody) -> void:
@@ -197,6 +258,14 @@ func _dots() -> void:
 
 
 func _process(delta: float) -> void:
+	for id in _held_by:
+		var hs = _held_by[id]
+		var av = main.avatars.get(id)
+		if hs and is_instance_valid(hs) and hs.visible:
+			if av and is_instance_valid(av):
+				hs.global_transform.origin = av.hold_point() + Vector3(0, 0.1, 0)
+			else:
+				hs.visible = false
 	if _hit_t > 0.0:
 		_hit_t -= delta
 		if _hit_t <= 0.0 and basket:
@@ -205,3 +274,5 @@ func _process(delta: float) -> void:
 		has_letter = false  # взял коробку — свёрток вернулся в ящик
 		if hand:
 			hand.visible = false
+		if Net.active:
+			rpc("net_hold", false, false)

@@ -428,6 +428,7 @@ func save_cfg() -> void:
 	c.set_value("video", "fullscreen", fullscreen)
 	c.set_value("video", "vsync", vsync)
 	c.set_value("video", "sharp", sharp)
+	c.set_value("video", "fs_native", true)
 	c.set_value("video", "res", res)
 	c.set_value("video", "aspect", aspect)
 	c.set_value("video", "fps_cap", fps_cap)
@@ -464,6 +465,10 @@ func load_cfg() -> void:
 		res = rv if typeof(rv) == TYPE_VECTOR2 else Vector2.ZERO
 	elif c.has_section_key("video", "res_idx"):
 		res = RESOLUTIONS[res_idx]  # старый список размеров
+	if fullscreen and not c.has_section_key("video", "fs_native"):
+		# 0.32.3: старые настройки растягивали маленькую картинку на весь экран — один раз ставим родное разрешение
+		res = Vector2.ZERO
+		sharp = true
 	aspect = str(c.get_value("video", "aspect", aspect))
 	fps_cap = int(c.get_value("video", "fps_cap", fps_cap))
 	gfx = str(c.get_value("video", "gfx", gfx))

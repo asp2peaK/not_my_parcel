@@ -109,6 +109,16 @@ func _start() -> void:
 		rpc("net_start", event, pp)
 
 
+# 0.32.3: напарник зашёл посреди события — показываем ему то же событие (раньше был рассинхрон)
+func catchup(id: int) -> void:
+	if event == "" or fire_at > 0.0 or left <= 0.0:
+		return
+	var pp := []
+	for pd in puddles:
+		pp.append(pd[1])
+	rpc_id(id, "net_start", event, pp)
+
+
 var hole_spr: Sprite3D
 
 

@@ -8,6 +8,7 @@ var _res_list := []
 var _gfx_opt: OptionButton
 var _aa_opt: OptionButton
 var _sharp_opt: OptionButton
+var _res_opt: OptionButton
 
 
 func build(f: Font) -> void:
@@ -65,6 +66,7 @@ func build(f: Font) -> void:
 		ob.add_item("%d x %d" % [r.x, r.y])
 	ob.selected = _res_list.find(Settings.res) + 1
 	ob.connect("item_selected", self, "_on_res")
+	_res_opt = ob
 	ob.hint_tooltip = tr("В окне — размер окна. На весь экран — чёткость картинки: меньше — быстрее, но размытее.")
 	row.add_child(ob)
 	# соотношение сторон: на весь экран (4:3, 16:10, 21:9 — интерфейс по центру) или 16:9 с полосами
@@ -232,6 +234,18 @@ func _on_sens(v: float) -> void:
 
 func _on_fs(on: bool) -> void:
 	Settings.fullscreen = on
+	if on:
+		# 0.32.3: на весь экран — сразу родное разрешение и чёткая картинка. Раньше сюда переносился
+		# размер окна (например 960x540) и растягивался на монитор — выглядело пиксельно и мыльно
+		var was_sharp: bool = Settings.sharp
+		Settings.res = Vector2.ZERO
+		Settings.sharp = true
+		if _res_opt:
+			_res_opt.selected = 0
+		if _sharp_opt:
+			_sharp_opt.selected = 0
+		if not was_sharp:
+			_custom_gfx()
 	Settings.apply()
 
 

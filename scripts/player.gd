@@ -213,9 +213,45 @@ func grab_local(p) -> void:
 	stack.append(p)
 	held = p
 	p.held = true
+	# 0.32.3: у гостя коробка в руках тоже не должна толкать его самого: раньше, глядя вниз,
+	# гость вставал на свою же коробку, его разгоняло и выкидывало сквозь пол
+	p.mode = RigidBody.MODE_KINEMATIC
+	add_collision_exception_with(p)
+	p.add_collision_exception_with(self)
+	grab_ms[p] = OS.get_ticks_msec()
 	Sfx.play("pickup", 0.15, -4.0)
 	if fun():
 		fun().on_grab_cursed(p)
+
+
+var grab_ms := {}  # гость: когда взял коробку (для сверки с хостом)
+
+
+# гость: хост раз в секунду говорит, что у нас в руках по его данным
+func hold_sync(codes: Array) -> void:
+	var now := OS.get_ticks_msec()
+	for b in stack.duplicate():
+		if not is_instance_valid(b):
+			continue
+		if not b.code in codes and now - int(grab_ms.get(b, 0)) > 1500:
+			stack.erase(b)  # хост считает, что коробки у нас нет — не держим «призрак»
+			_unexcept_later(b)
+	held = stack.back() if not stack.empty() else null
+	var mine := []
+	for b in stack:
+		if is_instance_valid(b):
+			mine.append(b.code)
+	for c in codes:
+		if not c in mine:
+			# у хоста коробка числится за нами, а у нас её нет — отпускаем, чтобы не висела в воздухе
+			get_parent().rpc_id(1, "net_req_release", c, false, 0.0, Vector3.ZERO, Vector3.ZERO, false, Vector3.ZERO)
+
+
+func _unexcept_later(p) -> void:
+	yield(get_tree().create_timer(0.35), "timeout")
+	if is_instance_valid(p):
+		remove_collision_exception_with(p)
+		p.remove_collision_exception_with(self)
 
 
 func grab(p) -> void:
@@ -266,7 +302,11 @@ func release(throw: bool, scatter := false) -> void:
 		var v: Vector3 = velocity
 		if scatter:
 			v = Vector3(rand_range(-2.5, 2.5), 0, rand_range(-2.5, 2.5))
-		get_parent().rpc_id(1, "net_req_release", p.code, throw, charge, -cam.global_transform.basis.z, v)
+		# 0.32.3: гость тоже ставит туда, куда смотрит (раньше хост ронял коробку у его рук — на полку по E не ставилось)
+		var spot = null if (throw or scatter) else place_spot(p)
+		get_parent().rpc_id(1, "net_req_release", p.code, throw, charge, -cam.global_transform.basis.z, v,
+				spot != null, spot if spot != null else Vector3.ZERO)
+		_unexcept_later(p)
 		if throw:
 			Sfx.play("whoosh", 0.1, linear2db(lerp(0.4, 1.0, charge)))
 		charging = false
@@ -427,6 +467,15 @@ func _physics_process(delta: float) -> void:
 	for b in stack:
 		var target := hold_point.global_transform
 		target.origin += Vector3.UP * h
+		# 0.32.3: глядя вниз, коробка уходила под ноги — держим её перед собой и не ниже колен
+		var off: Vector3 = target.origin - global_transform.origin
+		var flat := Vector2(off.x, off.z)
+		var fwd2 := Vector2(-sin(rotation.y), -cos(rotation.y))
+		if flat.dot(fwd2) < 0.6:
+			flat += fwd2 * (0.6 - flat.dot(fwd2))
+			target.origin.x = global_transform.origin.x + flat.x
+			target.origin.z = global_transform.origin.z + flat.y
+		target.origin.y = max(target.origin.y, global_transform.origin.y + 0.45 + h)
 		b.global_transform = b.global_transform.interpolate_with(target, min(1.0, 18.0 * delta))
 		h += b.size.y + 0.02
 

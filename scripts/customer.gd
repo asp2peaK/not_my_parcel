@@ -226,9 +226,15 @@ func _frame(name: String) -> Texture:
 	return frames["idle"]
 
 
+var _frame_pos := Vector3.ZERO
+
+
 func _update_frame() -> void:
 	var f := "idle"
-	var walking := state != "at_counter"
+	# 0.32.3: стоящий в очереди больше не «шагает» на месте — шаги только пока реально идёт
+	var moved: float = (translation - _frame_pos).length()
+	_frame_pos = translation
+	var walking: bool = state != "at_counter" and (moved > 0.0015 or (_move_tw != null and _move_tw.is_valid() and _move_tw.is_running()))
 	if _mood_timer > 0.0:
 		f = _mood
 	elif state == "at_counter" and patience < max_patience * 0.25:
