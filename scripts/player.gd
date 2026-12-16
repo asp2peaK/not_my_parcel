@@ -341,11 +341,14 @@ func release(throw: bool, scatter := false) -> void:
 		p.remove_collision_exception_with(self)
 
 
+const COUNTER_NEAR := 1.3  # до стойки (её задний край z=-0.4) не дальше ~0.9 м
+var far_counter := false  # последний поиск места упёрся в стойку издалека
 const PLACE_REACH := 2.6  # 0.30: было 1.9 — приходилось подходить почти вплотную
 
 
 # точка, куда встанет коробка: луч из глаз до горизонтальной поверхности
 func place_spot(p):
+	far_counter = false
 	var space := get_world().direct_space_state
 	var from := cam.global_transform.origin
 	var dir := -cam.global_transform.basis.z
@@ -374,6 +377,12 @@ func place_spot(p):
 		if found.empty():
 			return null
 		hit = found
+	# 0.32.4: на стойку выдачи ставим, только подойдя к ней вплотную. Раньше можно было стоять у стеллажа,
+	# шагнуть и дотянуться — теперь надо дойти самому, бросить или передать напарнику
+	if abs(hit.position.z) < 0.5 and hit.position.y > 0.85 and hit.position.y < 1.2 and abs(hit.position.x) < 7.0 \
+			and global_transform.origin.z < -COUNTER_NEAR:
+		far_counter = true
+		return null
 	var base: Vector3 = hit.position + Vector3.UP * (p.size.y / 2.0 + 0.02)
 	var h := Vector3(dir.x, 0, dir.z).normalized()
 	var q := PhysicsShapeQueryParameters.new()
@@ -496,6 +505,8 @@ func _physics_process(delta: float) -> void:
 		for b in stack:
 			codes.append(b.code)
 		txt = tr("Несёшь %s   [зажми ЛКМ] швырнуть   [ПКМ/E] поставить") % PoolStringArray(codes).join(", ")
+		if far_counter and not charging:
+			txt = tr("До стойки не дотянуться: подойди ближе, брось (зажми ЛКМ) или передай напарнику")
 		if held.fuse > 0.0:
 			txt = tr("ТИКАЕТ: %d сек!   ") % int(ceil(held.fuse)) + txt
 		elif held.box_type == "frozen" and not held.melted:

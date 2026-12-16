@@ -139,7 +139,6 @@ const QUEUE_MAX := 5
 var shift_t := 0.0
 var next_spawn := 0.0
 var spawn_gap := 30.0
-var early_t := 0.0
 var burst_left := 0  # сколько ещё клиентов придут подряд (наплыв)
 var queue := []  # клиенты в очереди у окна (по порядку)
 var queue_n := 0  # длина очереди для HUD (у гостя приходит от хоста)
@@ -317,6 +316,9 @@ func _ready() -> void:
 	if Game.phase != "open":
 		Game.card = ""
 	total_customers = Game.customers_total()
+	if clock_mode():
+		# 0.32.4: по часам клиентов не считаем заранее — идут до 21:00, всё чаще (см. _spawn_gap_now)
+		total_customers = OPEN_END
 	_setup_input()
 	_make_env()
 	_build_room()
@@ -421,6 +423,10 @@ func _ready() -> void:
 		_order_test()
 	if "--quotatest" in OS.get_cmdline_args():
 		_quota_test()
+	if "--countertest" in OS.get_cmdline_args():
+		_counter_test()
+	if "--flowtest" in OS.get_cmdline_args():
+		_flow_test()
 	if "--shelfcoop" in OS.get_cmdline_args():
 		_shelf_coop_test()
 	if "--painttest" in OS.get_cmdline_args():
@@ -1453,7 +1459,8 @@ func _spawn_parcels() -> void:
 				duo_first.append(i)
 		allowed = duo_first + allowed
 	var count := int(min(allowed.size(), total_customers + 3))
-	total_customers = int(min(total_customers, count))
+	if not clock_mode():
+		total_customers = int(min(total_customers, count))
 	var pre := int(ceil(count / 2.0))
 	var fz := 0
 	var duo_k := 0
@@ -1570,28 +1577,21 @@ func _update_clock(delta: float) -> void:
 	var hour_before := int((shift_t - delta) / (SHIFT_SEC / 12.0))
 	if int(shift_t / (SHIFT_SEC / 12.0)) != hour_before:
 		_refresh_hud()
-	if shift_t < SHIFT_SEC and spawned >= total_customers and customers.empty() and not Game.is_boss_day() and served > 0:
-		# 0.32.3: все клиенты на сегодня уже ушли — не ждём 21:00 впустую, закрываемся досрочно
-		early_t += delta
-		if early_t >= 4.0:
-			early_t = 0.0
-			shift_t = SHIFT_SEC
-			total_customers = spawned
-			_flash(tr("Клиенты на сегодня кончились — закрываемся пораньше!"), 3.0)
-			_refresh_hud()
-			_end_shift()
-		return
-	early_t = 0.0
+	_refill_t -= delta
+	if _refill_t <= 0.0:
+		_refill_t = 3.0
+		_refill_parcels()
 	if shift_t < SHIFT_SEC:
 		if spawned < total_customers and shift_t >= next_spawn:
 			if _spawn_customer():
-				# расписание на всю смену: последний приходит к ~20:45, а не раньше
-				next_spawn = max(shift_t + 3.0, 2.5 + spawned * spawn_gap + rand_range(-0.25, 0.25) * spawn_gap)
+				# 0.32.4: поток без лимита — следующий через _spawn_gap_now() (к вечеру и к 30-й смене всё чаще)
+				var gap: float = _spawn_gap_now()
+				next_spawn = shift_t + gap * rand_range(0.75, 1.25)
 				# наплыв (0.32.1 сильнее): со 2-й смены толпы по 2–7 человек подряд, к концу карьеры чаще.
 				# Плюс обеденный (12–13) и вечерний (17:30–19) час пик: люди идут вдвое чаще
 				var hr: float = 9.0 + 12.0 * shift_t / SHIFT_SEC
 				if Game.mode == "career" and ((hr >= 12.0 and hr < 13.0) or (hr >= 17.5 and hr < 19.0)) and Game.day >= 3:
-					next_spawn = min(next_spawn, shift_t + max(2.0, spawn_gap * 0.5))
+					next_spawn = min(next_spawn, shift_t + max(1.6, gap * 0.5))
 				if burst_left > 0:
 					burst_left -= 1
 					next_spawn = shift_t + rand_range(1.5, 3.0)
@@ -1613,6 +1613,70 @@ func _update_clock(delta: float) -> void:
 		_refresh_hud()
 		if customers.empty():
 			_end_shift()
+
+
+const OPEN_END := 99999  # «сколько клиентов» в режиме часов: пока не 21:00
+
+
+# 0.32.4: средний промежуток между клиентами. 1-я смена ~58 с (≈9 за день), 10-я ~30 с (≈17),
+# 20-я ~15 с (≈33), 30-я ~7 с (≈75). За смену к 21:00 промежуток сжимается вдвое.
+# Больше окон — чаще, «чёрная пятница» и карточки тоже влияют
+func _spawn_gap_now() -> float:
+	var d: float = max(1, Game.day)
+	var g: float = 58.0 * exp(-0.0729 * (d - 1.0))
+	g *= 1.0 - 0.55 * clamp(shift_t / SHIFT_SEC, 0.0, 1.0)
+	g /= 1.0 + 0.35 * (Game.windows() - 1)
+	if Game.event == "rush":
+		g *= 0.65
+	if Game.card == "full":
+		g *= 0.7
+	elif Game.card == "calm":
+		g *= 1.45
+	return max(g, 1.8)
+
+
+var _refill_t := 0.0
+var _refill_n := 0
+
+
+# 0.32.4: посылок на складе ~25–38 штук, а клиенты идут без лимита. Когда свободных посылок мало,
+# портал привозит новую поставку: те же коробки, что уже выдали сегодня, возвращаются с новыми заказами
+func _refill_parcels() -> void:
+	if shift_over or shift_t >= SHIFT_SEC or net_client():
+		return
+	var ordered := []
+	for c in customers:
+		if is_instance_valid(c):
+			ordered.append(c.order)
+	var alive := []
+	var free_n := 0
+	for p in parcels:
+		if is_instance_valid(p) and not p.delivered:
+			alive.append(p.code)
+			if not p.stolen and not p.code in ordered and not p.in_safe:
+				free_n += 1
+	for p in incoming:
+		alive.append(p.code)
+	var want: int = 6 + 2 * Game.windows()
+	if free_n + incoming.size() < want:
+		var act := active_letters()
+		var cand := []
+		for i in CODES.size():
+			var typ: String = BOX_TYPES[i]
+			if CODES[i] in alive or i == COW_IDX or typ in ["frozen", "chest"]:
+				continue
+			if typ in ["mimic", "timer", "living"] and Game.day < 2:
+				continue
+			if typ == "teleport" and Game.day < 6:
+				continue
+			if not LETTERS.find(CODES[i].substr(0, 1)) in act:
+				continue
+			cand.append(i)
+		cand.shuffle()
+		for k in int(min(cand.size(), want - free_n - incoming.size())):
+			incoming.append(_new_parcel(cand[k]))
+	if free_n < 4 + Game.windows() and not incoming.empty() and portal_open_t <= 0.0:
+		_portal_wave(int(min(incoming.size(), 3 + Game.windows())))
 
 
 func _at_window() -> int:
@@ -1710,6 +1774,9 @@ func _spawn_customer() -> bool:
 	if maga_now:
 		avail = [maga_parcel]
 	if avail.empty():
+		if clock_mode():
+			_refill_t = 0.0  # посылки кончились — портал привезёт ещё, клиент придёт чуть позже
+			return false
 		if incoming.empty() and customers.empty():
 			# посылки кончились: смена закончится
 			total_customers = spawned
@@ -4406,9 +4473,9 @@ remote func net_card(id: String) -> void:
 	Game.card = id
 	if net_client():
 		return
-	if id == "full":
+	if id == "full" and not clock_mode():
 		total_customers = int(round(total_customers * 1.4))
-	elif id == "calm":
+	elif id == "calm" and not clock_mode():
 		total_customers = int(max(4, round(total_customers * 0.7)))
 	elif id == "silence" and rare:
 		rare.event = ""
@@ -4625,31 +4692,50 @@ func _ring_desk(b) -> void:
 	if Net.active:
 		# 0.32.3: звонок слышат все, а звонок гостя зовёт клиента у хоста (раньше был слышен только самому)
 		rpc("net_bell", b.global_transform.origin)
-	if not maga_pending:
-		# пасхалка: 5 звонков подряд, пока закрыто
-		var now := OS.get_ticks_msec()
-		bell_rings.append(now)
-		while bell_rings.size() > 5:
-			bell_rings.pop_front()
-		if bell_rings.size() == 5 and now - int(bell_rings[0]) < 3500:
-			bell_rings.clear()
-			if not is_open and not Net.active and Game.mode == "career":
-				_maga_summon()
-			else:
-				# подсказка, почему не сработало
-				Sfx.play("squeak", 0.1, -6.0)
-				if Net.active or Game.mode != "career":
-					_flash(tr("Пи?.. Мышка выходит только в одиночной карьере."), 3.0)
-				else:
-					_flash(tr("Пи?.. Мышка прячется, пока пункт открыт. Позвони так, когда закроешь."), 3.0)
 	if not net_client():
+		_bell_count()
 		_ring_call()
+
+
+# пасхалка: 5 звонков подряд (за 3.5 с), пока пункт закрыт. 0.32.4: и в коопе — звонки всех игроков
+# считает хост, Мага приходит ко всем
+func _bell_count() -> void:
+	if maga_pending:
+		return
+	var now := OS.get_ticks_msec()
+	bell_rings.append(now)
+	while bell_rings.size() > 5:
+		bell_rings.pop_front()
+	if bell_rings.size() == 5 and now - int(bell_rings[0]) < 3500:
+		bell_rings.clear()
+		if not is_open and Game.mode == "career":
+			_maga_summon()
+			if Net.active:
+				rpc("net_maga_summon")
+		else:
+			# подсказка, почему не сработало
+			Sfx.play("squeak", 0.1, -6.0)
+			if Game.mode != "career":
+				_flash(tr("Пи?.. Мышка выходит только в карьере."), 3.0)
+			else:
+				_flash(tr("Пи?.. Мышка прячется, пока пункт открыт. Позвони так, когда закроешь."), 3.0)
 
 
 remote func net_bell(at: Vector3) -> void:
 	Sfx.play_at("doorbell", at, 0.4, 2.0)
 	if Net.is_host:
+		_bell_count()
 		_ring_call()
+
+
+remote func net_maga_summon() -> void:
+	if get_tree().get_rpc_sender_id() == 1:
+		_maga_summon()
+
+
+remote func net_maga_reward() -> void:
+	if get_tree().get_rpc_sender_id() == 1:
+		_maga_reward()
 
 
 func _ring_call() -> void:
@@ -6626,6 +6712,13 @@ remote func net_state(alive: Array, m: int, sv: int, sp: int, tot: int, st := 0.
 
 
 remote func net_portal_add(code: String) -> void:
+	var known := false
+	for p in incoming:
+		if p.code == code:
+			known = true
+	if not known and CODES.find(code) >= 0 and _parcel_by_code(code) == null:
+		# 0.32.4: новая поставка посреди смены (коробку уже выдавали) — у гостя её ещё нет
+		incoming.append(_new_parcel(CODES.find(code)))
 	for p in incoming:
 		if p.code == code:
 			incoming.erase(p)
@@ -7738,6 +7831,9 @@ func _maga_summon() -> void:
 	p.home = spot
 	p.sorted = true
 	add_child(p)
+	if net_client():
+		p.mode = RigidBody.MODE_KINEMATIC  # у гостя коробки двигает хост
+		p.set_meta("net_to", p.global_transform)
 	parcels.append(p)
 	maga_parcel = p
 	_flash(tr("Пи-пи! Кто-то пищит на складе... Открывай пункт!"), 3.0)
@@ -7753,15 +7849,19 @@ func _update_maga(delta: float) -> void:
 
 
 func _maga_reward() -> void:
+	if Net.active and Net.is_host:
+		rpc("net_maga_reward")  # 0.32.4: награду (ачивка, ушки) получает каждый игрок
 	Ach.unlock("ACH_MAGA")
-	Game.tokens += 5
 	if not "mouse_ears" in Settings.owned:
 		Settings.owned.append("mouse_ears")
-	Game.decor["mouse_queen"] = true
-	if not "secret_maga" in Game.seen_kinds:
-		Game.seen_kinds.append("secret_maga")
 	Settings.save_cfg()
-	Game.save_game()
+	if not net_client():
+		# сейв карьеры только у хоста (у гостя в памяти раскладка хоста — свой сейв не трогаем)
+		Game.tokens += 5
+		Game.decor["mouse_queen"] = true
+		if not "secret_maga" in Game.seen_kinds:
+			Game.seen_kinds.append("secret_maga")
+		Game.save_game()
 	Sfx.play("squeak", 0.0, 0.0)
 	_flash(tr("СЕКРЕТ НАЙДЕН: «Друг студии»!\n+5 жетонов, мышиные ушки в зеркале и Королева Мышей на стойку."), 6.0)
 	if ResourceLoader.exists("res://assets/ui/medal_maga.png"):
@@ -9123,6 +9223,47 @@ func _order_test() -> void:
 			yield(get_tree().create_timer(0.6), "timeout")
 			print("ORDER near hud='", hud_order.text, "'")
 			break
+	get_tree().quit()
+
+
+func _counter_test() -> void:
+	yield(get_tree().create_timer(1.5), "timeout")
+	var p = null
+	for q in parcels:
+		if is_instance_valid(q) and q.box_type == "normal":
+			p = q
+			break
+	player.grab(p)
+	for z in [-3.2, -2.2, -1.6, -1.2, -0.9]:
+		_aim_at(Vector3(-1.0, 0.98, 0.0), Vector3(-1.0, 0.05, z))
+		yield(get_tree().create_timer(0.3), "timeout")
+		print("COUNTER z=", z, " spot=", player.place_spot(p), " far=", player.far_counter)
+	_aim_at(Vector3(-1.0, 0.98, 0.0), Vector3(-1.0, 0.05, -2.2))
+	yield(get_tree().create_timer(0.4), "timeout")
+	_save(OS.get_environment("SHOT_DIR") + "/counter_far.png")
+	get_tree().quit()
+
+
+func _flow_test() -> void:
+	# 0.32.4: поток клиентов до 21:00 — сколько пришло по часам и хватает ли посылок
+	yield(get_tree().create_timer(1.0), "timeout")
+	if not is_open:
+		net_open()
+	Engine.time_scale = 6.0
+	var last_h := -1
+	while not shift_over:
+		yield(get_tree().create_timer(0.5), "timeout")
+		var h := int(9 + 12 * shift_t / SHIFT_SEC)
+		if h != last_h:
+			last_h = h
+			var free_n := 0
+			for p in parcels:
+				if is_instance_valid(p) and not p.delivered:
+					free_n += 1
+			print("FLOW ", h, ":00 spawned=", spawned, " here=", customers.size(), " queue=", queue.size(), " parcels=", free_n, " incoming=", incoming.size(), " gap=", stepify(_spawn_gap_now(), 0.1))
+		# никто не обслуживает — уходят злыми; чтобы не уволили в хардкоре, не трогаем
+	print("FLOW END day=", Game.day, " spawned=", spawned, " total=", total_customers)
+	Engine.time_scale = 1.0
 	get_tree().quit()
 
 
