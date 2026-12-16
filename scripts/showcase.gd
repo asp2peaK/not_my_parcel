@@ -17,6 +17,10 @@ var _track = null  # камера следит за этим узлом
 var hud := false
 var follow := false  # камера едет за _track на расстоянии ~1 м
 var eye := -1.0  # своя высота камеры (для низких ракурсов)
+var eye_from := -1.0  # трейлер: высота камеры едет от eye_from к eye_to
+var eye_to := -1.0
+var _seg_t0 := 0.0  # трейлер: второй проезд камеры внутри клипа
+var _seg_len := -1.0
 
 
 func run(main, scene: String) -> void:
@@ -54,7 +58,11 @@ func _process(delta: float) -> void:
 	if _rec:
 		_t += delta
 		var k: float = clamp(_t / length, 0.0, 1.0)
+		if _seg_len > 0.0:
+			k = clamp((_t - _seg_t0) / _seg_len, 0.0, 1.0)
 		k = k * k * (3.0 - 2.0 * k)
+		if eye_to > 0.0:
+			eye = lerp(eye_from, eye_to, k)
 		if not _cam_from.empty():
 			m.player.global_transform.origin = _cam_from[0].linear_interpolate(_cam_to[0], k)
 			m.player.rotation = Vector3(0, lerp_angle(_cam_from[1], _cam_to[1], k), 0)
@@ -191,6 +199,7 @@ func warehouse() -> void:
 
 func living() -> void:
 	# живая посылка удирает, камера за ней
+	_open()
 	yield(_wait(1.5), "timeout")
 	var p = m._find_type("living")
 	if p == null:
@@ -205,6 +214,7 @@ func living() -> void:
 
 func scam() -> void:
 	# мошенник с поддельным чеком, красная кнопка «ВОН!»
+	_open()
 	m._spawn_customer()
 	for _i in 30:
 		yield(_wait(0.5), "timeout")
@@ -240,6 +250,7 @@ func coop() -> void:
 
 func chaos() -> void:
 	# режим хаоса: толпа и драка посылок
+	_open()
 	for i in 4:
 		m._spawn_customer()
 		yield(_wait(0.8), "timeout")
@@ -250,6 +261,7 @@ func chaos() -> void:
 
 
 func boss() -> void:
+	_open()
 	for _i in 40:
 		yield(_wait(0.5), "timeout")
 		if m.boss and m.boss.state == "at_counter":
@@ -363,6 +375,7 @@ func letter() -> void:
 
 func rats() -> void:
 	# редкое событие: крысы тащат коробки в нору (коробки заранее на полу у норы)
+	_open()
 	yield(_wait(1.0), "timeout")
 	var spots := [Vector3(5.6, 0.3, -2.4), Vector3(5.0, 0.3, -3.0), Vector3(6.1, 0.3, -3.3)]
 	var k := 0
@@ -418,6 +431,7 @@ func layout() -> void:
 
 func flood() -> void:
 	# редкое событие: потоп, лужи на складе
+	_open()
 	yield(_wait(1.0), "timeout")
 	m.rare.event = "flood"
 	m.rare.fire_at = -1.0
@@ -426,3 +440,234 @@ func flood() -> void:
 	yield(_wait(1.5), "timeout")
 	_dolly(Vector3(1.2, 0.05, -0.9), Vector3(0.0, 0.0, -2.6), Vector3(0.6, 0.05, -1.3), Vector3(-0.8, 0.0, -2.8))
 	_start()
+
+
+# ---- трейлер 0.33 (план: пролёт, цикл, хаос, кооп со взрывом, районы/дракон/карточки/босс, финал)
+func _open() -> void:
+	if not m.is_open and not m.shift_over:
+		Game.card = ""
+		m.net_open()
+	if m.sign_spr:
+		m.sign_spr.texture = m.tex("props/sign_open", false)
+
+
+func _counter_cust(timeout_s := 15.0):
+	for _i in int(timeout_s * 2):
+		var cs := _at_counter()
+		if not cs.empty():
+			return cs[0]
+		yield(_wait(0.5), "timeout")
+	return null
+
+
+func tr_fly() -> void:
+	# камера влетает от двери над очередью, через стойку на склад
+	yield(_wait(0.5), "timeout")
+	_open()
+	for i in 3:
+		m._spawn_customer()
+		yield(_wait(1.2), "timeout")
+	yield(_wait(1.5), "timeout")
+	for n in [m.helper, m.golem]:
+		if n:
+			n.visible = false
+	eye = 1.6
+	var to_pitch := _pitch_to(Vector3(0.3, 0.05, -1.7), Vector3(0.3, 1.3, 1.0))
+	eye = 2.6
+	_dolly(Vector3(0.0, 0.05, -8.6), Vector3(0.0, 0.6, -1.0), Vector3(0.3, 0.05, -1.7), Vector3(0.3, 1.3, 1.0))
+	_cam_to[2] = to_pitch
+	eye_from = 2.6
+	eye_to = 1.6
+	_start()
+
+
+func tr_ask() -> void:
+	# у стойки: клиент называет номер
+	yield(_wait(0.3), "timeout")
+	_open()
+	m._spawn_customer()
+	var c = yield(_counter_cust(), "completed")
+	yield(_wait(0.6), "timeout")
+	var x: float = c.global_transform.origin.x if c else 0.0
+	_dolly(Vector3(x + 0.25, 0.05, -1.3), Vector3(x, 1.4, 0.7), Vector3(x + 0.08, 0.05, -0.85), Vector3(x, 1.45, 0.7))
+	_start()
+
+
+func tr_search() -> void:
+	# ищем коробку на стеллажах
+	yield(_wait(0.3), "timeout")
+	_open()
+	m._portal_wave(6)
+	yield(_wait(3.0), "timeout")
+	for n in [m.helper, m.golem]:
+		if n:
+			n.visible = false
+	_dolly(Vector3(-1.0, 0.05, -2.3), Vector3(-4.0, 1.1, -3.8), Vector3(-2.2, 0.05, -2.9), Vector3(-4.2, 0.8, -4.6))
+	_start()
+
+
+func tr_give() -> void:
+	# отдаём посылку: клиент доволен, монеты
+	yield(_wait(0.3), "timeout")
+	_open()
+	m._spawn_customer()
+	var c = yield(_counter_cust(), "completed")
+	yield(_wait(0.5), "timeout")
+	var x: float = c.global_transform.origin.x if c else 0.0
+	_dolly(Vector3(x + 0.5, 0.05, -1.3), Vector3(x, 1.2, 0.5), Vector3(x + 0.4, 0.05, -1.2), Vector3(x, 1.25, 0.6))
+	_start()
+	yield(_wait(length * 0.25), "timeout")
+	if c and is_instance_valid(c):
+		var p = _right_parcel(c)
+		if p:
+			p.global_transform.origin = Vector3(x, 1.35, 0.15)
+			p.linear_velocity = Vector3.ZERO
+
+
+func tr_dark() -> void:
+	# блэкаут: фонарик шарит по стеллажам, особые коробки светятся
+	yield(_wait(0.5), "timeout")
+	_open()
+	yield(_wait(2.0), "timeout")
+	_cam(Vector3(0.2, 0.05, -2.2), 75.0, -0.15, Vector3(0.2, 0.05, -2.6), 125.0, -0.25)
+	_start()
+
+
+func tr_coop() -> void:
+	# напарник швыряет взрывную посылку в клиента, бабах, клиент в шоке, напарник смеётся в камеру
+	yield(_wait(0.3), "timeout")
+	_open()
+	m._spawn_customer()
+	var c = yield(_counter_cust(), "completed")
+	var cx: float = c.global_transform.origin.x if c else 0.0
+	var av = m._avatar(101)
+	av.set_look({"nick": "Maga", "race": "orc", "skin": 0, "apron": 1, "hat": "viking", "face": "sunglasses"})
+	var fpos := Vector3(cx + 1.7, 0.0, -1.5)
+	var cam := Vector3(cx + 0.5, 0.05, -3.7)
+	m.hide_nicks = false
+	av.translation = fpos
+	av.net_set(fpos, atan2(-(cx - fpos.x), -(0.6 - fpos.z)), 0.0)
+	var p = m._find_type("explosive")
+	if p == null:
+		for q in m.parcels:
+			if is_instance_valid(q) and q.box_type == "normal" and not q.duo:
+				p = q
+				break
+		p.box_type = "explosive"
+	p.mode = RigidBody.MODE_KINEMATIC
+	yield(_wait(0.5), "timeout")
+	_dolly(cam, Vector3(cx + 0.75, 1.2, 0.0), cam + Vector3(0.05, 0, 0.2), Vector3(cx + 0.8, 1.25, 0.0))
+	_start()
+	var t0 := OS.get_ticks_msec()
+	while _t < length * 0.22:
+		p.global_transform.origin = av.global_transform.origin + Vector3(0, 1.15, 0) + (Vector3(cx, 0, 0.6) - fpos).normalized() * 0.4
+		yield(get_tree(), "idle_frame")
+	p.mode = RigidBody.MODE_RIGID
+	p.sleeping = false
+	var dir: Vector3 = (Vector3(cx, 1.05, 0.15) - p.global_transform.origin)
+	p.linear_velocity = dir.normalized() * 9.0 + Vector3(0, 1.0, 0)
+	if av.has_method("press"):
+		av.press()
+	while _t < length * 0.55:
+		yield(get_tree(), "idle_frame")
+	# поворачивается к камере и смеётся
+	var yaw0: float = atan2(-(cx - fpos.x), -(0.6 - fpos.z))
+	var yaw1: float = atan2(-(cam.x - fpos.x), -(cam.z - fpos.z))
+	var k := 0.0
+	while k < 1.0:
+		k = min(1.0, k + 0.12)
+		av.net_set(fpos, lerp_angle(yaw0, yaw1, k), 0.0)
+		yield(get_tree(), "idle_frame")
+	av.show_emote(m.tex("ui/emote_3", false))
+	_track = null
+	var look := fpos + Vector3(-0.5, 1.95, 0.6)
+	var cto: Vector3 = cam + Vector3(0.5, 0, 0.05)
+	_cam_from = [m.player.global_transform.origin, m.player.rotation.y, m.player.cam.rotation.x]
+	_cam_to = [cto, deg2rad(_yaw_to(cto, look)), _pitch_to(cto, look)]
+	_seg_t0 = _t
+	_seg_len = 0.6
+
+
+func tr_district() -> void:
+	# район: клиенты этого района у стойки
+	yield(_wait(0.3), "timeout")
+	_open()
+	for i in 3:
+		m._spawn_customer()
+		yield(_wait(0.9), "timeout")
+	yield(_wait(5.0), "timeout")
+	_dolly(Vector3(1.6, 0.05, -1.9), Vector3(-0.4, 1.3, 1.0), Vector3(0.4, 0.05, -1.5), Vector3(0.4, 1.3, 1.0))
+	_start()
+
+
+func tr_cards() -> void:
+	# выбор карточки перед сменой
+	hud = true
+	m.hide_nicks = true
+	yield(_wait(1.0), "timeout")
+	_cam(Vector3(0.6, 0.05, -1.6), 20.0, 0.05, Vector3(0.6, 0.05, -1.4), 20.0, 0.05)
+	m._show_cards()
+	_start()
+
+
+func tr_final() -> void:
+	# 30-я смена: огромная очередь
+	yield(_wait(0.3), "timeout")
+	_open()
+	for i in 20:
+		m._spawn_customer()
+		yield(_wait(0.5), "timeout")
+	yield(_wait(3.0), "timeout")
+	for n in [m.helper, m.golem]:
+		if n:
+			n.visible = false
+	eye = 1.9
+	_dolly(Vector3(0.6, 0.05, -1.2), Vector3(0.6, 1.2, 1.5), Vector3(0.3, 0.05, -3.4), Vector3(0.3, 1.1, 1.5))
+	_start()
+
+
+func tr_glow() -> void:
+	# блэкаут в логове: проклятые и взрывные коробки светятся на полках
+	yield(_wait(0.5), "timeout")
+	_open()
+	yield(_wait(2.0), "timeout")
+	_dolly(Vector3(-1.0, 0.05, -2.2), Vector3(-4.0, 1.0, -4.0), Vector3(-1.6, 0.05, -2.6), Vector3(-4.2, 0.9, -5.0))
+	_start()
+
+
+func tr_boxes() -> void:
+	# живые, проклятые и кусачие посылки скачут по полу перед камерой
+	yield(_wait(0.5), "timeout")
+	_open()
+	var picks := []
+	for t in ["mimic", "living", "cursed", "explosive", "mimic", "cursed"]:
+		for q in m.parcels:
+			if is_instance_valid(q) and not q in picks and not q.duo and (q.box_type == t or (t == "cursed" and q.cursed)):
+				picks.append(q)
+				break
+	var spots := [Vector3(-0.6, 0.3, -3.0), Vector3(0.0, 0.3, -3.3), Vector3(0.6, 0.3, -3.0), Vector3(-0.3, 0.3, -3.8), Vector3(0.35, 0.3, -3.9)]
+	for i in min(picks.size(), spots.size()):
+		var q = picks[i]
+		q.mode = RigidBody.MODE_RIGID
+		q.global_transform.origin = spots[i]
+		q.linear_velocity = Vector3.ZERO
+		q.sleeping = false
+	print("boxes ", picks.size())
+	yield(_wait(1.0), "timeout")
+	eye = 1.0
+	_dolly(Vector3(0.0, 0.05, -1.5), Vector3(0.0, 0.4, -3.4), Vector3(0.1, 0.05, -1.9), Vector3(0.0, 0.4, -3.4))
+	_start()
+	while _t < length:
+		yield(_wait(0.35), "timeout")
+		if picks.empty():
+			break
+		var q = picks[randi() % picks.size()]
+		if is_instance_valid(q) and not q.held:
+			q.sleeping = false
+			var dir := Vector3(rand_range(-1, 1), 0, rand_range(-0.6, 0.6)).normalized()
+			var back: Vector3 = Vector3(0, 0, -3.4) - q.global_transform.origin
+			back.y = 0
+			if back.length() > 0.8:
+				dir = back.normalized()
+			q.apply_central_impulse((dir * 1.0 + Vector3.UP * 3.0) * q.mass * 0.5)
+			Sfx.play_at("bite" if q.box_type == "mimic" else "boing", q.global_transform.origin, 0.2, -3.0)
